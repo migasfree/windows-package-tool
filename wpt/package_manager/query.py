@@ -23,7 +23,6 @@ import re
 import sys
 from typing import Any, Dict, List, Optional
 
-import packaging.version
 from rich.table import Table
 
 with contextlib.suppress(ImportError):
@@ -41,6 +40,7 @@ from ..utils import (
     get_installed_package_status,
     get_package_status,
     load_status,
+    select_latest_version,
 )
 
 
@@ -208,7 +208,7 @@ class QueryMixin:
 
         ret = set()
         for package_name, package_info in self._repository_info.items():
-            latest_version = max(package_info.keys())
+            latest_version = select_latest_version(package_info.keys())
 
             package_metadata = self._repository_info[package_name][latest_version]['metadata']
 
@@ -254,9 +254,7 @@ class QueryMixin:
                 if package_name not in self._repository_info:
                     raise KeyError(f'Package {package_name} not found in repository.')
 
-                versions = list(self._repository_info[package_name].keys())
-                versions.sort(key=packaging.version.parse, reverse=True)
-                latest_version = versions[0]
+                latest_version = select_latest_version(self._repository_info[package_name].keys())
 
             metadata = self._get_package_metadata(package_name, latest_version)
 

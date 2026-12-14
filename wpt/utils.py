@@ -25,7 +25,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterable, Optional, Tuple
 
 import packaging.version
 
@@ -417,6 +417,39 @@ def parse_version(version: Optional[str]) -> Tuple[str, Optional[str]]:
     condition, version = version.replace('(', '').replace(')', '').split(' ', 1)
 
     return condition, version
+
+
+def select_latest_version(
+    versions: Iterable[str],
+    required_version: Optional[str] = None,
+    condition: str = '=',
+) -> str:
+    """Select the highest PEP 440 version from candidates matching an optional constraint.
+
+    Args:
+        versions: Iterable of candidate version strings.
+        required_version: Optional version constraint string.
+        condition: Comparison operator ('=', '>', '<', '>=', '<=').
+
+    Returns:
+        The highest matching version string.
+
+    Raises:
+        ValueError: If no candidate versions satisfy the constraint.
+    """
+    candidates = list(versions)
+    if required_version is not None:
+        parsed_required = packaging.version.parse(required_version)
+        candidates = [
+            ver
+            for ver in candidates
+            if check_version_condition(packaging.version.parse(ver), condition, parsed_required)
+        ]
+
+    if not candidates:
+        raise ValueError('No matching versions available.')
+
+    return max(candidates, key=packaging.version.parse)
 
 
 def check_version_condition(

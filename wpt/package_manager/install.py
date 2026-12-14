@@ -27,7 +27,6 @@ from ..logging import logger
 from ..settings import PKG_INFO_PATH, PMS_PACKAGES_PATH, PMS_TEMP_PATH
 from ..utils import (
     check_app_dirs,
-    check_version_condition,
     create_package_info,
     delete_files_with_pattern,
     extract_tar_gz,
@@ -36,6 +35,7 @@ from ..utils import (
     parse_dependency,
     parse_version,
     run_script,
+    select_latest_version,
     update_package_status,
 )
 
@@ -184,16 +184,17 @@ class InstallMixin:
                 logger.warning('Failed to remove temporary package archive %s: %s', target, e)
 
     def _get_latest_dependency_version(self, name: str, version: Optional[str], condition: str) -> str:
-        if version is None:
-            return max(self._repository_info[name].keys(), key=packaging.version.parse)
+        if name not in self._repository_info:
+            raise ValueError(f'Dependency {name} is not available in the package repository.')
 
-        required_version = packaging.version.parse(version)
-        for version, _metadata in self._repository_info[name].items():
-            dependency_version = packaging.version.parse(version)
-            if check_version_condition(dependency_version, condition, required_version):
-                return version
-
-        raise ValueError(f'Dependency {name} is not available in the package repository.')
+        try:
+            return select_latest_version(
+                self._repository_info[name].keys(),
+                required_version=version,
+                condition=condition,
+            )
+        except ValueError as e:
+            raise ValueError(f'Dependency {name} is not available in the package repository.') from e
 
     def resolve_dependencies(
         self,
@@ -270,7 +271,7 @@ class InstallMixin:
             # Check if the package is available in the package repository
             if package['name'] in self._repository_info:
                 # Find the latest version of the package that is available in the package repository
-                latest_version = max(self._repository_info[package['name']].keys(), key=packaging.version.parse)
+                latest_version = select_latest_version(self._repository_info[package['name']].keys())
 
                 # Check if the latest version is newer than the installed version
                 if packaging.version.parse(latest_version) > packaging.version.parse(package['version']):

@@ -111,3 +111,25 @@ def test_dag_dependency(pms):
     }
     result = pms.resolve_dependencies('package-a', '1.0.0')
     assert result == {'package-a': '1.0.0', 'package-b': '1.0.0', 'package-c': '1.0.0'}
+
+
+def test_dependency_picks_highest_matching_version(pms):
+    """Ensure constraints like >= pick the highest matching PEP 440 version, not the first entry."""
+    pms._repository_info = {
+        'app': {'1.0.0': {'metadata': {'dependencies': ['lib (>= 1.0)']}}},
+        'lib': {
+            '1.0.0': {'metadata': {}},
+            '1.9.0': {'metadata': {}},
+            '1.10.0': {'metadata': {}},
+        },
+    }
+    result = pms.resolve_dependencies('app', '1.0.0')
+    assert result == {'app': '1.0.0', 'lib': '1.10.0'}
+
+
+def test_missing_dependency_in_repo_raises_value_error(pms):
+    pms._repository_info = {
+        'app': {'1.0.0': {'metadata': {'dependencies': ['missing-dep']}}},
+    }
+    with pytest.raises(ValueError, match='not available in the package repository'):
+        pms.resolve_dependencies('app', '1.0.0')

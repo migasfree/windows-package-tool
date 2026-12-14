@@ -54,6 +54,28 @@ class TestSearchPackages:
         captured = capsys.readouterr()
         assert 'No packages found matching "nonexistent"' in captured.out
 
+    def test_search_picks_pep440_latest_version(self, pms, capsys):
+        pms._repository_info = {
+            'pkg-ver': {
+                '1.9.0': {'metadata': {'description': 'Old'}},
+                '1.10.0': {'metadata': {'description': 'New'}},
+            },
+        }
+        pms.search_packages(query='pkg-ver')
+        captured = capsys.readouterr()
+        assert '1.10.0' in captured.out
+        assert '1.9.0' not in captured.out
+
+    def test_get_package_metadata_picks_pep440_latest_version(self, pms):
+        pms._repository_info = {
+            'pkg-ver': {
+                '1.9.0': {'metadata': {'description': 'Old'}},
+                '1.10.0': {'metadata': {'description': 'New'}},
+            },
+        }
+        meta = pms._get_package_metadata('pkg-ver')
+        assert meta['version'] == '1.10.0'
+
 
 class TestListInstalledPackages:
     """Tests for the list_installed_packages method."""

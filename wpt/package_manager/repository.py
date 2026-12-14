@@ -21,7 +21,6 @@ import shutil
 import tempfile
 from typing import Any, Dict, List, Optional
 
-import packaging.version
 import requests
 from rich.progress import (
     BarColumn,
@@ -45,7 +44,7 @@ from ..settings import (
     REPO_LOCAL_PATH,
     SOURCES_PATH,
 )
-from ..utils import check_app_dirs, extract_tar_gz, verify_hash
+from ..utils import check_app_dirs, extract_tar_gz, select_latest_version, verify_hash
 
 
 class RepositoryMixin:
@@ -199,7 +198,7 @@ class RepositoryMixin:
                 raise KeyError(f'Package {package_name} not found in repository info')
 
             if not package_version:
-                package_version = max(self._repository_info[package_name].keys())
+                package_version = select_latest_version(self._repository_info[package_name].keys())
 
             metadata = self._repository_info[package_name][package_version]['metadata']
             metadata['name'] = package_name
@@ -265,9 +264,7 @@ class RepositoryMixin:
             raise KeyError(f'Package {package_name} not found in repository')
 
         # Get latest version
-        versions = list(self._repository_info[package_name].keys())
-        versions.sort(key=packaging.version.parse, reverse=True)
-        latest_version = versions[0]
+        latest_version = select_latest_version(self._repository_info[package_name].keys())
 
         pkg_info = self._repository_info[package_name][latest_version]
         # Metadata needed by download_package: name, version, url
