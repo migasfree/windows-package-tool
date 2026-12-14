@@ -4,7 +4,7 @@ import tempfile
 
 import pytest
 
-from wpt.config import Config
+from wpt.config import Config, _get_package_conf_dir
 
 
 class TestConfigOrigins:
@@ -128,3 +128,16 @@ class TestConfigSslVerify:
         mock_logger.assert_called_once()
         args, _ = mock_logger.call_args
         assert any('missing.crt' in str(arg) for arg in args)
+
+
+class TestPackageConfDir:
+    def test_unfrozen_conf_dir(self, mocker):
+        mocker.patch('sys.frozen', False, create=True)
+        expected = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'conf')
+        assert _get_package_conf_dir() == expected
+
+    def test_frozen_conf_dir_uses_executable_parent(self, mocker, tmp_path):
+        exe_path = tmp_path / 'Program Files' / 'wpt' / 'wpt.exe'
+        mocker.patch('sys.frozen', True, create=True)
+        mocker.patch('sys.executable', str(exe_path))
+        assert _get_package_conf_dir() == str(exe_path.parent / 'conf')

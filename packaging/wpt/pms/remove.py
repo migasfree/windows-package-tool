@@ -1,4 +1,6 @@
+import contextlib
 import os
+import shutil
 import sys
 import uuid
 
@@ -9,6 +11,16 @@ if sys.platform == 'win32':
 
 APP_PATHS_KEY = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths'
 EXE_NAME = 'wpt.exe'
+
+
+def get_program_files_dir() -> str:
+    """Return the Windows Program Files directory path."""
+    return os.environ.get('PROGRAMFILES', r'C:\Program Files')
+
+
+def get_program_data_dir() -> str:
+    """Return the Windows ProgramData directory path."""
+    return os.environ.get('PROGRAMDATA', r'C:\ProgramData')
 
 
 def remove_from_registry(exe_name: str) -> bool:
@@ -89,24 +101,52 @@ def remove_from_system_path(install_dir: str) -> bool:
     return True
 
 
+def _remove_or_rename_binaries(target_install_dir: str) -> None:
+    """Remove binaries in target_install_dir, renaming locked files to *.old."""
+    for root, dirs, files in os.walk(target_install_dir, topdown=False):
+        for file in files:
+            file_path = os.path.join(root, file)
+            try:
+                os.remove(file_path)
+            except OSError:
+                if not file.lower().endswith('.old'):
+                    fallback = (
+                        f'{file_path}.{uuid.uuid4().hex[:8]}.old'
+                        if os.path.exists(f'{file_path}.old')
+                        else f'{file_path}.old'
+                    )
+                    with contextlib.suppress(OSError):
+                        os.rename(file_path, fallback)
+        for subdir in dirs:
+            with contextlib.suppress(OSError):
+                os.rmdir(os.path.join(root, subdir))
+    with contextlib.suppress(OSError):
+        os.rmdir(target_install_dir)
+
+
 def main():
     success_reg = remove_from_registry(EXE_NAME)
 
-    program_data = os.environ.get('PROGRAMDATA', 'C:\\ProgramData')
-    target_install_dir = os.path.join(program_data, 'wpt')
+    program_files = get_program_files_dir()
+    program_data = get_program_data_dir()
+    target_install_dir = os.path.join(program_files, 'wpt')
+    legacy_install_dir = os.path.join(program_data, 'wpt')
 
-    # We should not completely delete wpt because wpt is currently running!
-    # Instead, we rename it to wpt.old.xxx to be deleted later by a future install.
+    # Only remove the binary directory under Program Files; user data in ProgramData\wpt is preserved.
     if os.path.isdir(target_install_dir):
         backup_name = f'wpt.old.{uuid.uuid4().hex[:8]}'
-        backup_dir = os.path.join(program_data, backup_name)
+        backup_dir = os.path.join(program_files, backup_name)
         try:
             os.rename(target_install_dir, backup_dir)
             print(f"Successfully marked '{target_install_dir}' for deletion as '{backup_name}'.")
+            shutil.rmtree(backup_dir, ignore_errors=True)
         except Exception as e:
-            print(f'Warning: Failed to rename directory {target_install_dir}: {e}', file=sys.stderr)
+            print(f'[*] Directory rename failed ({e}); cleaning/renaming binary files in place...')
+            _remove_or_rename_binaries(target_install_dir)
 
     success_path = remove_from_system_path(target_install_dir)
+    if os.path.normpath(legacy_install_dir).lower() != os.path.normpath(target_install_dir).lower():
+        remove_from_system_path(legacy_install_dir)
 
     if not success_reg or not success_path:
         sys.exit(1)

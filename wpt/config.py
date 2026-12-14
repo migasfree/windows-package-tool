@@ -28,6 +28,7 @@ import contextlib
 import logging
 import os
 import shutil
+import sys
 
 from .settings import CONF_DIR, CONF_FILE
 
@@ -54,6 +55,9 @@ def _get_package_conf_dir():
     Returns:
         str: Path to the package's conf directory
     """
+    if getattr(sys, 'frozen', False):
+        return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), 'conf')
+
     # The conf directory is at the same level as the wpt package
     package_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(package_dir, 'conf')
