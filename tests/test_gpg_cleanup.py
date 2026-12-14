@@ -98,8 +98,10 @@ class TestGPGCleanup:
 
         pms.get_repository_sources = MagicMock(return_value=['http://test.repo stable main'])
 
-        with patch('builtins.open', MagicMock()), patch('json.dump'), pytest.raises(
-            Exception, match='Unexpected error'
+        with (
+            patch('builtins.open', MagicMock()),
+            patch('json.dump'),
+            pytest.raises(Exception, match='Unexpected error'),
         ):
             pms.update_local_repo_info(regenerate=True)
 

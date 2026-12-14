@@ -19,7 +19,7 @@ import json
 import os
 import shutil
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import requests
 from rich.progress import (
@@ -59,7 +59,7 @@ DEFAULT_HTTP_TIMEOUT = (10, 60)  # (connect, read) seconds
 class RepositoryMixin:
     """Mixin class for repository operations."""
 
-    def get_repository_sources(self) -> List[str]:
+    def get_repository_sources(self) -> list[str]:
         if not os.path.isfile(SOURCES_PATH):
             raise FileNotFoundError(f'File with repositories lists ({SOURCES_PATH}) does not exist. Create a new one.')
 
@@ -74,7 +74,7 @@ class RepositoryMixin:
 
         return repository_sources
 
-    def update_local_repo_info(self, regenerate: bool = False) -> Dict[str, Any]:
+    def update_local_repo_info(self, regenerate: bool = False) -> dict[str, Any]:
         check_app_dirs()
 
         if os.path.isfile(REPO_LOCAL_PATH) and not regenerate:
@@ -219,7 +219,7 @@ class RepositoryMixin:
 
         return self._repository_info
 
-    def _get_package_metadata(self, package_name: str, package_version: Optional[str] = None) -> Dict[str, Any]:
+    def _get_package_metadata(self, package_name: str, package_version: str | None = None) -> dict[str, Any]:
         if os.path.isfile(package_name):
             check_app_dirs()
             local_stage = tempfile.mkdtemp(prefix='local-', dir=PMS_TEMP_PATH)
@@ -254,7 +254,7 @@ class RepositoryMixin:
         with open(os.path.join(PKG_INFO_PATH, f'{package_name}.{PKG_METADATA_FILE}')) as f:
             return json.load(f)
 
-    def download_package(self, metadata: Dict[str, Any], target_dir: str = PMS_TEMP_PATH) -> str:
+    def download_package(self, metadata: dict[str, Any], target_dir: str = PMS_TEMP_PATH) -> str:
         validate_package_identity(metadata['name'], metadata['version'])
         pkg_entry = self._repository_info[metadata['name']][metadata['version']]
         filename = pkg_entry['filename']
@@ -314,7 +314,7 @@ class RepositoryMixin:
 
         return target
 
-    def download(self, package_name: str, output_dir: Optional[str] = None) -> None:
+    def download(self, package_name: str, output_dir: str | None = None) -> None:
         """Downloads a package without installing it."""
         logger.debug('Downloading package: %s to %s', package_name, output_dir or 'current directory')
         if not self._repository_info:

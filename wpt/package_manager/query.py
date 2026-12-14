@@ -20,7 +20,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from rich.table import Table
 
@@ -70,30 +70,45 @@ class QueryMixin:
           _repository_info
     """
 
-    def get_installed_software(self) -> List[Dict[str, Any]]:
+    def get_installed_software(self) -> list[dict[str, Any]]:
         software = []
+        seen = set()
+        uninstall_paths = (
+            (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'),
+            (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'),
+            (winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall'),
+        )
 
-        # Query the Windows registry for installed software
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall') as key:
-            for i in range(winreg.QueryInfoKey(key)[0]):
-                subkey_name = winreg.EnumKey(key, i)
-                with winreg.OpenKey(key, subkey_name) as subkey:
-                    name = _get_registry_value(subkey, 'DisplayName')
-                    if name is None:
-                        continue
+        # Query the Windows registry for installed software (64-bit, 32-bit, and per-user)
+        for root_key, subkey_path in uninstall_paths:
+            try:
+                with winreg.OpenKey(root_key, subkey_path) as key:
+                    for i in range(winreg.QueryInfoKey(key)[0]):
+                        subkey_name = winreg.EnumKey(key, i)
+                        with winreg.OpenKey(key, subkey_name) as subkey:
+                            name = _get_registry_value(subkey, 'DisplayName')
+                            if name is None:
+                                continue
 
-                    software.append(
-                        {
-                            'name': name,
-                            'version': _get_registry_value(subkey, 'DisplayVersion', '0.0.0'),
-                            'description': _get_registry_value(subkey, 'Comments', ''),
-                            'publisher': _get_registry_value(subkey, 'Publisher', ''),
-                        }
-                    )
+                            version = _get_registry_value(subkey, 'DisplayVersion', '0.0.0')
+                            if (name, version) in seen:
+                                continue
+                            seen.add((name, version))
+
+                            software.append(
+                                {
+                                    'name': name,
+                                    'version': version,
+                                    'description': _get_registry_value(subkey, 'Comments', ''),
+                                    'publisher': _get_registry_value(subkey, 'Publisher', ''),
+                                }
+                            )
+            except FileNotFoundError:
+                continue
 
         return software + self.get_pms_installed_software()
 
-    def get_pms_installed_software(self) -> List[Dict[str, Any]]:
+    def get_pms_installed_software(self) -> list[dict[str, Any]]:
         software = []
 
         try:
@@ -117,7 +132,7 @@ class QueryMixin:
 
         return software
 
-    def get_installed_packages(self) -> List[Dict[str, Any]]:
+    def get_installed_packages(self) -> list[dict[str, Any]]:
         status_info = load_status()
         installed_packages = {
             package: version
@@ -150,7 +165,9 @@ class QueryMixin:
         packages = self.get_installed_software() if all_ else self.get_pms_installed_software()
 
         if not packages:
-            raise ValueError('No packages found')
+            if not summary:
+                self.console.print('[warning]No packages found[/warning]')
+            return
 
         if summary:
             for pkg in packages:
@@ -197,7 +214,7 @@ class QueryMixin:
 
             self.console.print(table)
 
-    def search_packages(self, query: Optional[str] = None, summary: bool = False) -> None:
+    def search_packages(self, query: str | None = None, summary: bool = False) -> None:
         logger.debug('Searching packages with query: %s', query)
         if not self._repository_info:
             self.update_local_repo_info()
@@ -280,7 +297,7 @@ class QueryMixin:
 
             self.console.print(table)
 
-    def show_status(self, package_name: str, status: Dict[str, Any]) -> None:
+    def show_status(self, package_name: str, status: dict[str, Any]) -> None:
         self.update_local_repo_info()
         version = next(iter(status.keys()))
 
@@ -311,7 +328,7 @@ class QueryMixin:
         if 'remove_date' in status[version]:
             self.console.print(f'[bold]Remove Date:[/bold] {status[version]["remove_date"]}')
 
-    def status(self, package_name: str, is_installed: Optional[bool] = None) -> None:
+    def status(self, package_name: str, is_installed: bool | None = None) -> None:
         try:
             status = get_installed_package_status(package_name)
             if is_installed:

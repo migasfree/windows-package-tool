@@ -18,7 +18,7 @@ With `--summary`: Prints one line per package in the format `<name>_<version>_x6
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-a` / `--all` | Off | Include all Windows-installed software (from `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`) in addition to WPT-managed packages |
+| `-a` / `--all` | Off | Include all Windows-installed software (from `HKLM\...\Uninstall`, `HKLM\...\WOW6432Node\...\Uninstall`, and `HKCU\...\Uninstall`) in addition to WPT-managed packages |
 | `-s` / `--summary` | Off | Print compact one-liner per package instead of a formatted table |
 
 ## Fields
@@ -45,14 +45,14 @@ One line per package: `<name>_<version>_x64`
   2. Enumerates all subkeys; each subkey is a WPT-managed package.
   3. Reads `Name`, `Version`, `Description`, `Maintainer`, `Specification`, `Homepage` from each subkey.
   4. Renders a table or summary depending on flags.
-  5. If no packages found, raises `ValueError("No packages found")`.
+  5. If no packages are found, prints a warning in table mode (or nothing in summary mode) and exits cleanly with status 0.
 
 ### List All Software (`-a`)
 
 - **Trigger:** `wpt list --all`
 - **Behavior:**
-  1. Queries `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`.
-  2. Enumerates all subkeys. Entries without a `DisplayName` value are skipped.
+  1. Queries `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`, `HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`, and `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall`.
+  2. Enumerates all subkeys. Entries without a `DisplayName` value are skipped and `(name, version)` pairs are deduplicated.
   3. Reads `DisplayName`, `DisplayVersion` (defaults `"0.0.0"` if missing), `Comments`, `Publisher`.
   4. Appends the WPT-specific package list (same as default mode) to the result.
   5. Renders the combined list.

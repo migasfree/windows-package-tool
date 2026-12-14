@@ -19,7 +19,7 @@ import json
 import os
 import shutil
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any
 
 from rich.prompt import Confirm
 
@@ -50,7 +50,7 @@ class RemoveMixin:
         - QueryMixin: get_installed_packages()
     """
 
-    def remove_dependencies(self, packages: Dict[str, str]) -> None:
+    def remove_dependencies(self, packages: dict[str, str]) -> None:
         if not packages:
             return
 
@@ -71,7 +71,7 @@ class RemoveMixin:
         for package_name in packages:
             self.remove_package(package_name, force=True)
 
-    def deconfigure_package(self, metadata: Dict[str, Any]) -> None:
+    def deconfigure_package(self, metadata: dict[str, Any]) -> None:
         logger.info('Removing package %s_%s...', metadata['name'], metadata['version'])
 
         update_package_status(metadata['name'], metadata['version'], desired='r', current='i')

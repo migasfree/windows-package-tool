@@ -17,14 +17,11 @@ license = { text = "GPL-3.0-or-later" }
 description = "Windows Package Tool is a simplified Package Management System for Windows"
 readme = "README.md"
 keywords = ["pms", "systems management", "windows", "gpg", "security"]
-requires-python = ">=3.6"
+requires-python = ">=3.12"
 dependencies = [
     "packaging",
     "requests",
-    "rich>=10.0.0,<13.0.0; python_version < '3.7'",
-    "rich>=10.0.0; python_version >= '3.7'",
-    "pywin32; sys_platform == 'win32'",
-    "wmi; sys_platform == 'win32'",
+    "rich>=10.0.0",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -74,7 +71,7 @@ dev = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py37"  # lowest available (project requires 3.6+)
+target-version = "py312"
 exclude = [
     ".git",
     "build",
@@ -102,7 +99,7 @@ quote-style = "single"
 indent-style = "space"
 
 [tool.mypy]
-python_version = "3.6"
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true

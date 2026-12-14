@@ -134,6 +134,74 @@ class TestListInstalledPackages:
         assert 'pkg-c' in captured.out
         assert 'unmanaged-pkg' in captured.out
 
+    def test_list_empty_table_returns_cleanly(self, pms, capsys, mocker):
+        mocker.patch.object(pms, 'get_pms_installed_software', return_value=[])
+        pms.list_installed_packages(summary=False)
+        captured = capsys.readouterr()
+        assert 'No packages found' in captured.out
+
+    def test_list_empty_summary_returns_cleanly(self, pms, capsys, mocker):
+        mocker.patch.object(pms, 'get_pms_installed_software', return_value=[])
+        pms.list_installed_packages(summary=True)
+        captured = capsys.readouterr()
+        assert captured.out == ''
+
+    def test_get_installed_software_queries_all_hives_and_deduplicates(self, pms, mocker):
+        mock_winreg = mocker.patch('wpt.package_manager.query.winreg', create=True)
+        mock_winreg.HKEY_LOCAL_MACHINE = 'HKLM'
+        mock_winreg.HKEY_CURRENT_USER = 'HKCU'
+
+        hive_entries = {
+            ('HKLM', r'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'): {
+                'App64': {'DisplayName': 'App One', 'DisplayVersion': '1.0'},
+                'SkipNoName': {'DisplayVersion': '9.9'},
+            },
+            ('HKLM', r'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'): {
+                'App32': {'DisplayName': 'App Two', 'DisplayVersion': '2.0'},
+                'DupApp': {'DisplayName': 'App One', 'DisplayVersion': '1.0'},
+            },
+        }
+
+        class FakeSubkey:
+            def __init__(self, data):
+                self.data = data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class FakeRoot:
+            def __init__(self, entries):
+                self.entries = entries
+                self.names = list(entries.keys())
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def open_key(root, subkey_path):
+            if isinstance(root, FakeRoot):
+                return FakeSubkey(root.entries[subkey_path])
+            if (root, subkey_path) not in hive_entries:
+                raise FileNotFoundError(subkey_path)
+            return FakeRoot(hive_entries[(root, subkey_path)])
+
+        mock_winreg.OpenKey.side_effect = open_key
+        mock_winreg.QueryInfoKey.side_effect = lambda k: (len(k.names),)
+        mock_winreg.EnumKey.side_effect = lambda k, i: k.names[i]
+        mock_winreg.QueryValueEx.side_effect = lambda k, name: (
+            (k.data[name], 1) if name in k.data else (_ for _ in ()).throw(FileNotFoundError(name))
+        )
+        mocker.patch.object(pms, 'get_pms_installed_software', return_value=[{'name': 'wpt-pkg', 'version': '1.0'}])
+
+        result = pms.get_installed_software()
+        names = [(item['name'], item['version']) for item in result]
+        assert names == [('App One', '1.0'), ('App Two', '2.0'), ('wpt-pkg', '1.0')]
+
 
 class TestClean:
     """Tests for the clean method."""
@@ -332,10 +400,11 @@ class TestRepoUpdateErrors:
 
         # Use partial mock to allow other methods to run.
         # We mock check_app_dirs to avoid FS ops
-        with patch('wpt.package_manager.repository.check_app_dirs'), patch(
-            'wpt.package_manager.remove.os.path.isfile', return_value=False
-        ), patch.object(pms, 'get_repository_sources', return_value=['http://test.repo stable main']), patch(
-            'json.loads', side_effect=json.JSONDecodeError('Expecting value', 'doc', 0)
+        with (
+            patch('wpt.package_manager.repository.check_app_dirs'),
+            patch('wpt.package_manager.remove.os.path.isfile', return_value=False),
+            patch.object(pms, 'get_repository_sources', return_value=['http://test.repo stable main']),
+            patch('json.loads', side_effect=json.JSONDecodeError('Expecting value', 'doc', 0)),
         ):
             # We enforce side effect by patching json.loads because requests.get().json() is not used
             pms.update_local_repo_info()

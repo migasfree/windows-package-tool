@@ -19,7 +19,7 @@ import os
 import shutil
 import tempfile
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import packaging.version
 from rich.prompt import Confirm
@@ -55,7 +55,7 @@ class InstallMixin:
         - QueryMixin: get_installed_packages() (used by upgrade())
     """
 
-    def configure_package(self, metadata: Dict[str, Any]) -> None:
+    def configure_package(self, metadata: dict[str, Any]) -> None:
         logger.info('Configuring package %s...', metadata['name'])
 
         create_package_info(PMS_TEMP_PATH, metadata['name'])
@@ -110,7 +110,7 @@ class InstallMixin:
 
         logger.info('Package %s_%s installed successfully', metadata['name'], metadata['version'])
 
-    def install_dependencies(self, packages: Dict[str, str]) -> None:
+    def install_dependencies(self, packages: dict[str, str]) -> None:
         if not packages:
             return
 
@@ -140,7 +140,7 @@ class InstallMixin:
             if not is_package_installed(package_name, package_version):
                 self.install_package(package_name, package_version)
 
-    def install_package(self, package_name: str, package_version: Optional[str] = None) -> bool:
+    def install_package(self, package_name: str, package_version: str | None = None) -> bool:
         logger.debug('Starting installation of package %s (version=%s)', package_name, package_version)
         if not self.quiet:
             self.console.print(
@@ -193,7 +193,7 @@ class InstallMixin:
             except Exception as e:
                 logger.warning('Failed to remove temporary package archive %s: %s', target, e)
 
-    def _get_latest_dependency_version(self, name: str, version: Optional[str], condition: str) -> str:
+    def _get_latest_dependency_version(self, name: str, version: str | None, condition: str) -> str:
         if name not in self._repository_info:
             raise ValueError(f'Dependency {name} is not available in the package repository.')
 
@@ -210,10 +210,10 @@ class InstallMixin:
         self,
         package_name: str,
         package_version: str,
-        installed_packages: Optional[Dict[str, str]] = None,
-        processed_packages: Optional[Dict[str, str]] = None,
-        package_metadata: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, str]:
+        installed_packages: dict[str, str] | None = None,
+        processed_packages: dict[str, str] | None = None,
+        package_metadata: dict[str, Any] | None = None,
+    ) -> dict[str, str]:
         """
         Resolves package dependencies iteratively.
 
@@ -234,7 +234,7 @@ class InstallMixin:
             installed_packages = {}
 
         resolved = {}  # type: Dict[str, str]
-        constraints: Dict[str, List[Tuple[str, str]]] = {}
+        constraints: dict[str, list[tuple[str, str]]] = {}
         # Work queue: list of (name, version, path) to process
         pending = [(package_name, package_version, frozenset())]  # type: List
 
@@ -298,7 +298,7 @@ class InstallMixin:
         installed_packages.update(resolved)
         return installed_packages
 
-    def upgrade(self, installed_packages: Optional[List[Dict[str, Any]]] = None) -> Dict[str, str]:
+    def upgrade(self, installed_packages: list[dict[str, Any]] | None = None) -> dict[str, str]:
         logger.info('Starting upgrade process')
         if installed_packages is None:
             installed_packages = self.get_installed_packages()

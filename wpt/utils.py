@@ -26,8 +26,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, Optional, Tuple
+from typing import Any
 
 import packaging.version
 
@@ -93,12 +94,8 @@ def _validate_tar_members(tar: tarfile.TarFile, dest_dir: str) -> None:
 
 def extract_tar_gz(file_path: str, name: str) -> None:
     with tarfile.open(file_path, 'r:gz') as tar:
-        # filter argument added in Python 3.11.4 to address security concerns
-        if sys.version_info >= (3, 11, 4):
-            tar.extractall(path=name, filter='data')
-        else:
-            _validate_tar_members(tar, name)
-            tar.extractall(path=name)
+        _validate_tar_members(tar, name)
+        tar.extractall(path=name, filter='data')
 
 
 try:
@@ -144,7 +141,7 @@ def ensure_single_instance() -> None:
         sys.exit(exit_codes.PERM)
 
 
-def get_exec_file(file: str) -> Optional[str]:
+def get_exec_file(file: str) -> str | None:
     """Find executable script file with supported extension.
 
     Args:
@@ -178,15 +175,10 @@ def validate_script(script_file: str) -> bool:
     if file_size > SCRIPT_MAX_SIZE:
         raise ValueError(f'Script file too large ({file_size} bytes, max {SCRIPT_MAX_SIZE})')
 
-    # Security: Ensure script hasn't escaped via traversal (even if already resolved)
-    # This is a defense-in-depth check
-    if '..' in str(path) or '..' in script_file:
-        raise ValueError(f'Invalid script path: {script_file}')
-
     return True
 
 
-def run_script(script: str, timeout: Optional[int] = None, env: Optional[Dict[str, str]] = None) -> None:
+def run_script(script: str, timeout: int | None = None, env: dict[str, str] | None = None) -> None:
     """Execute a maintainer script with security restrictions.
 
     Args:
@@ -243,7 +235,7 @@ def run_script(script: str, timeout: Optional[int] = None, env: Optional[Dict[st
                 timeout=timeout,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                universal_newlines=True,  # noqa: UP021
+                text=True,
                 env=current_env,
             )
             if result.stdout:
@@ -335,7 +327,7 @@ def validate_package_identity(name: str, version: str) -> None:
         raise ValueError(f'Invalid PEP 440 package version: {version!r}') from None
 
 
-def check_metadata_content(metadata: Dict[str, Any]) -> None:
+def check_metadata_content(metadata: dict[str, Any]) -> None:
     required_keys = ['name', 'version', 'maintainer', 'description', 'specification']
     for key in required_keys:
         if key not in metadata:
@@ -373,7 +365,7 @@ def check_status_phases(desired: str, current: str) -> None:
         sys.exit(errno.EINVAL)
 
 
-def load_status() -> Dict[str, Any]:
+def load_status() -> dict[str, Any]:
     if not os.path.isfile(STATUS_PATH):
         return {}
     with open(STATUS_PATH) as f:
@@ -400,11 +392,11 @@ def write_json_atomic(path: str, data: Any) -> None:
         raise
 
 
-def write_status(info: Dict[str, Any]) -> None:
+def write_status(info: dict[str, Any]) -> None:
     write_json_atomic(STATUS_PATH, info)
 
 
-def update_package_status(name: str, version: str, desired: str, current: str, date: Optional[str] = None) -> None:
+def update_package_status(name: str, version: str, desired: str, current: str, date: str | None = None) -> None:
     check_status_phases(desired, current)
 
     status_info = load_status() if os.path.isfile(STATUS_PATH) else {}
@@ -423,7 +415,7 @@ def update_package_status(name: str, version: str, desired: str, current: str, d
     return status_info
 
 
-def get_package_status(name: str) -> Optional[Dict[str, Any]]:
+def get_package_status(name: str) -> dict[str, Any] | None:
     if not os.path.isfile(STATUS_PATH):
         return None
 
@@ -434,7 +426,7 @@ def get_package_status(name: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def get_installed_package_status(name: str) -> Dict[str, Any]:
+def get_installed_package_status(name: str) -> dict[str, Any]:
     if not os.path.isfile(STATUS_PATH):
         raise ValueError(f'Status info file {STATUS_PATH} does not exist')
 
@@ -457,7 +449,7 @@ def is_package_installed(name: str, version: str) -> bool:
     return status[version]['status']['desired'] == 'i' and status[version]['status']['current'] == 'i'
 
 
-def parse_dependency(dependency: str) -> Tuple[str, Optional[str]]:
+def parse_dependency(dependency: str) -> tuple[str, str | None]:
     """
     Parses a dependency string in name and version constraint string.
 
@@ -481,7 +473,7 @@ def parse_dependency(dependency: str) -> Tuple[str, Optional[str]]:
     return dependency_name, dependency_version
 
 
-def parse_version(version: Optional[str]) -> Tuple[str, Optional[str]]:
+def parse_version(version: str | None) -> tuple[str, str | None]:
     """
     Parses a version string in condition and version.
 
@@ -500,7 +492,7 @@ def parse_version(version: Optional[str]) -> Tuple[str, Optional[str]]:
 
 def select_latest_version(
     versions: Iterable[str],
-    required_version: Optional[str] = None,
+    required_version: str | None = None,
     condition: str = '=',
 ) -> str:
     """Select the highest PEP 440 version from candidates matching an optional constraint.
@@ -588,9 +580,7 @@ def check_dependency(
     return True
 
 
-def is_dependency_installed(
-    name: str, condition: str, version: Optional[str], installed_packages: Dict[str, str]
-) -> bool:
+def is_dependency_installed(name: str, condition: str, version: str | None, installed_packages: dict[str, str]) -> bool:
     """Check if a dependency is installed and satisfies version requirements.
 
     Args:

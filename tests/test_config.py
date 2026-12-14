@@ -89,6 +89,16 @@ class TestConfigOrigins:
         with pytest.raises(ValueError, match=r'Invalid gpg\.verify value'):
             _ = config.gpg_verify
 
+    def test_percent_values_not_interpolated(self, temp_config_dir):
+        main_config = os.path.join(temp_config_dir, 'wpt.conf')
+        conf_d = os.path.join(temp_config_dir, 'conf.d')
+
+        with open(main_config, 'w', encoding='utf-8') as f:
+            f.write('[ssl]\nverify = %PROGRAMDATA%\\certs\\ca%20root.pem\n')
+
+        config = Config(main_config, conf_d)
+        assert config.get('ssl', 'verify') == r'%PROGRAMDATA%\certs\ca%20root.pem'
+
 
 class TestConfigSslVerify:
     @pytest.fixture

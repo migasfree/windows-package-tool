@@ -15,7 +15,7 @@
 
 """Base class for PackageManager with shared state and configuration."""
 
-from typing import Any, Dict, Set, Union
+from typing import Any
 
 from rich.console import Console
 from rich.table import Table
@@ -27,17 +27,17 @@ from ..settings import THEME
 class PackageManagerBase:
     """Base class with shared state and initialization."""
 
-    _repository_info: Dict[str, Any] = {}  # noqa: RUF012
+    _repository_info: dict[str, Any] = {}  # noqa: RUF012
 
     def __init__(
         self,
         quiet: bool = False,
         assume_yes: bool = False,
-        verify: Union[bool, str, None] = None,
+        verify: bool | str | None = None,
     ) -> None:
         self.quiet = quiet
         self.assume_yes = assume_yes
-        self._confirmed_packages: Set[str] = set()
+        self._confirmed_packages: set[str] = set()
 
         self.config = get_config()
         self.verify = self.config.ssl_verify if verify is None else verify

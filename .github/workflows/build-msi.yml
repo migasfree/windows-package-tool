@@ -11,6 +11,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-msi:
     name: Build MSI on Windows
@@ -41,9 +44,23 @@ jobs:
           name: wpt-installer
           path: dist/*.msi
 
+  release:
+    name: Release MSI
+    needs: build-msi
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download MSI Artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: wpt-installer
+          path: dist
+
       - name: Release MSI
-        uses: softprops/action-gh-release@v1
-        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
         with:
           files: dist/*.msi
         env:

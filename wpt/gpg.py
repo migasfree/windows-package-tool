@@ -20,7 +20,6 @@ import logging
 import os
 import shutil
 import subprocess
-from typing import Optional
 
 from .settings import PMS_KEYS_PATH
 
@@ -40,12 +39,12 @@ def _ensure_keyring_dir() -> str:
     return PMS_KEYS_PATH
 
 
-def _base_gpg_cmd(homedir: Optional[str] = None) -> list:
+def _base_gpg_cmd(homedir: str | None = None) -> list:
     keyring = homedir if homedir is not None else _ensure_keyring_dir()
     return ['gpg', '--homedir', keyring, '--batch', '--no-tty']
 
 
-def has_trusted_keys(homedir: Optional[str] = None) -> bool:
+def has_trusted_keys(homedir: str | None = None) -> bool:
     """Return True if at least one public key is present in WPT's isolated keyring."""
     keyring = homedir if homedir is not None else PMS_KEYS_PATH
     if not os.path.isdir(keyring):
@@ -56,7 +55,7 @@ def has_trusted_keys(homedir: Optional[str] = None) -> bool:
             [*_base_gpg_cmd(keyring), '--with-colons', '--list-keys'],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            universal_newlines=True,  # noqa: UP021
+            text=True,
             check=True,
         )
         return any(line.startswith('pub:') for line in result.stdout.splitlines())
@@ -64,7 +63,7 @@ def has_trusted_keys(homedir: Optional[str] = None) -> bool:
         return False
 
 
-def verify_signature(file_path: str, sig_path: str, homedir: Optional[str] = None) -> bool:
+def verify_signature(file_path: str, sig_path: str, homedir: str | None = None) -> bool:
     """
     Verify a GPG detached signature against WPT's isolated keyring.
 
@@ -81,7 +80,7 @@ def verify_signature(file_path: str, sig_path: str, homedir: Optional[str] = Non
             [*_base_gpg_cmd(homedir), '--status-fd', '1', '--verify', '--', sig_path, file_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            universal_newlines=True,  # noqa: UP021
+            text=True,
             check=True,
         )
         logger.debug('GPG verification output: %s', result.stderr)
@@ -94,7 +93,7 @@ def verify_signature(file_path: str, sig_path: str, homedir: Optional[str] = Non
         return False
 
 
-def import_key(key_path: str, homedir: Optional[str] = None) -> bool:
+def import_key(key_path: str, homedir: str | None = None) -> bool:
     """
     Import a GPG public key into WPT's isolated keyring.
 
@@ -114,7 +113,7 @@ def import_key(key_path: str, homedir: Optional[str] = None) -> bool:
             [*_base_gpg_cmd(homedir), '--import', '--', key_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            universal_newlines=True,  # noqa: UP021
+            text=True,
             check=True,
         )
         logger.info('GPG key imported successfully into %s', homedir or PMS_KEYS_PATH)
@@ -128,7 +127,7 @@ def import_key(key_path: str, homedir: Optional[str] = None) -> bool:
         return False
 
 
-def get_key_info(key_path: str, homedir: Optional[str] = None) -> Optional[str]:
+def get_key_info(key_path: str, homedir: str | None = None) -> str | None:
     """
     Get information about a GPG key file.
 
@@ -144,7 +143,7 @@ def get_key_info(key_path: str, homedir: Optional[str] = None) -> Optional[str]:
             [*_base_gpg_cmd(homedir), '--with-colons', '--show-keys', '--', key_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            universal_newlines=True,  # noqa: UP021
+            text=True,
             check=True,
         )
         return result.stdout

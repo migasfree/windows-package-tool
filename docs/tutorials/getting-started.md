@@ -5,7 +5,7 @@ Learn how to use **Windows Package Tool** to manage software from the command li
 ## Prerequisites
 
 - Windows 10/11 (or Linux for testing)
-- Python 3.6 or higher
+- Python 3.12 or higher
 - Administrative privileges for installation commands
 
 ## Step 1: Browse Available Packages

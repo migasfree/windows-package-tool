@@ -66,8 +66,8 @@ def get_logger(name: str = 'wpt') -> logging.Logger:
     return logger
 
 
-# Global logger instance
-logger: logging.Logger = get_logger()
+# Global logger instance (handlers are attached lazily by get_logger / configure_logging)
+logger: logging.Logger = logging.getLogger('wpt')
 
 
 def configure_logging(quiet: bool = False, debug: bool = False) -> None:

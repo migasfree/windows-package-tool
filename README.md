@@ -55,7 +55,7 @@ pip install -e .
 
 WPT requires the following system components:
 
-- **Python >= 3.6**
+- **Python >= 3.12**
 - **GnuPG (gpg)**: Specifically required for repository signature verification (`wpt update`, `wpt import-key`).
 
 ## ⚖️ License

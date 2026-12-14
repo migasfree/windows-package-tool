@@ -1,9 +1,9 @@
-import errno
 import sys
 from unittest.mock import call, patch
 
 import pytest
 
+from wpt import exit_codes
 from wpt.__main__ import main
 
 
@@ -67,7 +67,7 @@ class TestAdminCheck:
 
         captured = capsys.readouterr()
         assert 'administrator privileges' in captured.out
-        assert exc.value.code == errno.EPERM
+        assert exc.value.code == exit_codes.PERM
         mock_ensure_single_instance.assert_not_called()
 
     @pytest.mark.parametrize('command', ['list', 'search', 'status', 'build', 'info', 'files', 'download', 'config'])
@@ -177,7 +177,7 @@ class TestCommandDispatch:
 
         main(['import-key', 'keyfile'])
         mock_ensure_single_instance.assert_called_once()
-        sys.exit.assert_called_with(1)
+        sys.exit.assert_called_with(exit_codes.FAILURE)
 
     @patch('wpt.gpg.import_key')
     def test_import_key_failed_optional(self, mock_import, mock_pm, mock_is_admin, mock_ensure_single_instance, mocker):
@@ -197,7 +197,7 @@ class TestExceptionHandling:
         mocker.patch('sys.exit')
 
         main(['install', 'pkg'])
-        sys.exit.assert_called_with(errno.ENOENT)
+        sys.exit.assert_called_with(exit_codes.NOT_FOUND)
 
     def test_key_error(self, mock_pm, mock_is_admin, mock_ensure_single_instance, mocker):
         instance = mock_pm.return_value
@@ -205,7 +205,7 @@ class TestExceptionHandling:
         mocker.patch('sys.exit')
 
         main(['install', 'pkg'])
-        sys.exit.assert_called_with(errno.ENOENT)
+        sys.exit.assert_called_with(exit_codes.NOT_FOUND)
 
     def test_runtime_error_cancelled(self, mock_pm, mock_is_admin, mock_ensure_single_instance, mocker):
         instance = mock_pm.return_value
@@ -213,7 +213,7 @@ class TestExceptionHandling:
         mocker.patch('sys.exit')
 
         main(['install', 'pkg'])
-        sys.exit.assert_called_with(errno.ECANCELED)
+        sys.exit.assert_called_with(exit_codes.CANCELED)
 
     def test_generic_error(self, mock_pm, mock_is_admin, mock_ensure_single_instance, mocker):
         instance = mock_pm.return_value
@@ -221,7 +221,7 @@ class TestExceptionHandling:
         mocker.patch('sys.exit')
 
         main(['install', 'pkg'])
-        sys.exit.assert_called_with(1)
+        sys.exit.assert_called_with(exit_codes.FAILURE)
 
     def test_request_exception(self, mock_pm, mock_is_admin, mock_ensure_single_instance, mocker, capsys):
         import requests
@@ -231,7 +231,7 @@ class TestExceptionHandling:
         mocker.patch('sys.exit')
 
         main(['install', 'pkg'])
-        sys.exit.assert_called_with(1)
+        sys.exit.assert_called_with(exit_codes.FAILURE)
         captured = capsys.readouterr()
         assert 'Connection error' in captured.out
         assert 'bypass SSL validation' in captured.out

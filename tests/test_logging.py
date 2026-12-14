@@ -52,3 +52,24 @@ def test_configure_logging_quiet():
     ]
     for handler in stream_handlers:
         assert handler.level > logging.CRITICAL
+
+
+def test_import_does_not_initialize_handlers_or_config():
+    import importlib
+    from unittest.mock import patch
+
+    import wpt.logging as wpt_logging
+
+    logger = logging.getLogger('wpt')
+    saved_handlers = list(logger.handlers)
+    logger.handlers.clear()
+    try:
+        with patch('wpt.config.get_config') as mock_get_config:
+            importlib.reload(wpt_logging)
+            mock_get_config.assert_not_called()
+            assert wpt_logging.logger.handlers == []
+    finally:
+        # Rebind wpt.logging.get_config back to the real function after unpatching
+        importlib.reload(wpt_logging)
+        logger.handlers.clear()
+        logger.handlers.extend(saved_handlers)

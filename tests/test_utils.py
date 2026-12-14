@@ -312,14 +312,11 @@ class TestExtractTarGz:
 
         assert (extract_dir / 'file.txt').exists()
 
-    def test_extract_fallback_blocks_sibling_prefix_and_links(self, tmp_path, mocker):
+    def test_extract_blocks_sibling_prefix_and_links(self, tmp_path):
         import io
         import tarfile
 
         from wpt.utils import extract_tar_gz
-
-        # Force fallback path (< 3.11.4)
-        mocker.patch('wpt.utils.sys.version_info', (3, 10, 0, 'final', 0))
 
         dest_dir = tmp_path / 'pkg'
         dest_dir.mkdir()
@@ -443,6 +440,15 @@ class TestValidateScript:
         from wpt.utils import validate_script
 
         script = tmp_path / 'test.py'
+        script.write_text("print('hello')")
+        assert validate_script(str(script)) is True
+
+    def test_valid_script_with_double_dots_in_dir_name(self, tmp_path):
+        from wpt.utils import validate_script
+
+        pkg_dir = tmp_path / 'my..pkg'
+        pkg_dir.mkdir()
+        script = pkg_dir / 'postinst.py'
         script.write_text("print('hello')")
         assert validate_script(str(script)) is True
 

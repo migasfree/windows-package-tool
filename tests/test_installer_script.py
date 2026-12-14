@@ -105,9 +105,11 @@ def test_install_separates_binaries_into_program_files(tmp_path):
         'PROGRAMFILES': str(program_files),
         'PROGRAMDATA': str(program_data),
     }
-    with patch.dict(os.environ, env, clear=False), patch.object(
-        install_module, 'register_in_app_paths', return_value=True
-    ) as mock_app_paths, patch.object(install_module, 'add_to_system_path', return_value=True) as mock_add_path:
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch.object(install_module, 'register_in_app_paths', return_value=True) as mock_app_paths,
+        patch.object(install_module, 'add_to_system_path', return_value=True) as mock_add_path,
+    ):
         with pytest.raises(SystemExit) as exc:
             install_module.main()
         assert exc.value.code == 0
@@ -155,9 +157,12 @@ def test_install_hotswap_when_program_files_rename_fails(tmp_path):
         'PROGRAMFILES': str(program_files),
         'PROGRAMDATA': str(program_data),
     }
-    with patch.dict(os.environ, env, clear=False), patch('os.rename', side_effect=fail_dir_rename), patch.object(
-        install_module, 'register_in_app_paths', return_value=True
-    ), patch.object(install_module, 'add_to_system_path', return_value=True):
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch('os.rename', side_effect=fail_dir_rename),
+        patch.object(install_module, 'register_in_app_paths', return_value=True),
+        patch.object(install_module, 'add_to_system_path', return_value=True),
+    ):
         with pytest.raises(SystemExit) as exc:
             install_module.main()
         assert exc.value.code == 0
@@ -203,10 +208,12 @@ def test_install_migrates_and_cleans_legacy_programdata_binaries(tmp_path):
         'PROGRAMFILES': str(program_files),
         'PROGRAMDATA': str(program_data),
     }
-    with patch.dict(os.environ, env, clear=False), patch('os.remove', side_effect=locked_legacy_exe), patch.object(
-        install_module, 'remove_from_system_path', return_value=True
-    ) as mock_remove_path, patch.object(install_module, 'register_in_app_paths', return_value=True), patch.object(
-        install_module, 'add_to_system_path', return_value=True
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch('os.remove', side_effect=locked_legacy_exe),
+        patch.object(install_module, 'remove_from_system_path', return_value=True) as mock_remove_path,
+        patch.object(install_module, 'register_in_app_paths', return_value=True),
+        patch.object(install_module, 'add_to_system_path', return_value=True),
     ):
         with pytest.raises(SystemExit) as exc:
             install_module.main()
@@ -253,11 +260,13 @@ def test_remove_only_deletes_program_files_and_keeps_programdata(tmp_path):
         'PROGRAMFILES': str(program_files),
         'PROGRAMDATA': str(program_data),
     }
-    with patch.dict(os.environ, env, clear=False), patch('os.rename', side_effect=fail_dir_rename), patch(
-        'os.remove', side_effect=locked_exe
-    ), patch.object(remove_module, 'remove_from_registry', return_value=True), patch.object(
-        remove_module, 'remove_from_system_path', return_value=True
-    ) as mock_remove_path:
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch('os.rename', side_effect=fail_dir_rename),
+        patch('os.remove', side_effect=locked_exe),
+        patch.object(remove_module, 'remove_from_registry', return_value=True),
+        patch.object(remove_module, 'remove_from_system_path', return_value=True) as mock_remove_path,
+    ):
         with pytest.raises(SystemExit) as exc:
             remove_module.main()
         assert exc.value.code == 0

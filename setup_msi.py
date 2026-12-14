@@ -5,7 +5,7 @@ from wpt import __version__
 
 # Dependencies are automatically detected, but they might need fine tuning.
 build_exe_options = {
-    'packages': ['os', 'wpt', 'rich', 'requests', 'wmi', 'win32com'],
+    'packages': ['os', 'wpt', 'rich', 'requests'],
     'excludes': ['tkinter', 'unittest', 'pydoc'],
     'include_files': [
         ('conf/wpt.conf', 'conf/wpt.conf'),

@@ -17,7 +17,7 @@
 
 import contextlib
 import sys
-from typing import Any, Dict
+from typing import Any
 
 with contextlib.suppress(ImportError):
     import winreg
@@ -29,7 +29,7 @@ from ..settings import PMS
 class RegistryMixin:
     """Mixin class for Windows registry operations."""
 
-    def add_package_metadata_to_registry(self, metadata: Dict[str, Any]) -> None:
+    def add_package_metadata_to_registry(self, metadata: dict[str, Any]) -> None:
         if sys.platform != 'win32':
             logger.debug('Skipping registry operations on non-Windows platform')
             return

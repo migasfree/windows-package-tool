@@ -20,7 +20,6 @@ import json
 import os
 import shutil
 import tarfile
-from typing import Tuple
 
 from ..logging import logger
 from ..settings import PKG_ARCH, PKG_EXT, PKG_METADATA_FILE
@@ -30,7 +29,7 @@ from ..utils import check_metadata_content
 class BuildMixin:
     """Mixin class for package build operations."""
 
-    def build(self, package_directory: str) -> Tuple[str, str]:
+    def build(self, package_directory: str) -> tuple[str, str]:
         logger.info('Building package from directory: %s', package_directory)
         pms_directory = os.path.join(package_directory, 'pms')
         if not os.path.isdir(pms_directory):

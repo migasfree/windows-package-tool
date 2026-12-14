@@ -148,7 +148,7 @@ class Config:
         self._conf_dir = conf_dir
         self._origins = {}
         self._loaded_files = []
-        self._parser = configparser.ConfigParser()
+        self._parser = configparser.ConfigParser(interpolation=None)
         self._load_defaults()
         self._load_config()
 
@@ -163,7 +163,7 @@ class Config:
 
     def _load_file(self, file_path):
         """Load a single configuration file and track option origins."""
-        temp_parser = configparser.ConfigParser()
+        temp_parser = configparser.ConfigParser(interpolation=None)
         try:
             read_files = temp_parser.read(file_path, encoding='utf-8')
         except (configparser.Error, UnicodeDecodeError, OSError) as e:
