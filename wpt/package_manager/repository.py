@@ -56,7 +56,7 @@ class RepositoryMixin:
 
         # Read the URLs from the sources file
         with open(SOURCES_PATH) as f:
-            repository_sources = [line.strip() for line in f if not line.startswith('#')]
+            repository_sources = [line.strip() for line in f if line.strip() and not line.lstrip().startswith('#')]
 
         if not self.quiet:
             self.console.print('[bold]Package sources:[/bold]')
@@ -83,7 +83,10 @@ class RepositoryMixin:
         with self.console.status('[success]Updating repository information...[/success]', spinner='dots'):
             # Iterate over the repository URLs
             for item in sources:
-                url, _ = item.split(' ', 1)
+                parts = item.strip().split(None, 1)
+                if not parts:
+                    continue
+                url = parts[0]
 
                 if not self.quiet:
                     self.console.print(f'Downloading package index from [url]{url}[/url]')

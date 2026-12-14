@@ -133,3 +133,14 @@ def test_missing_dependency_in_repo_raises_value_error(pms):
     }
     with pytest.raises(ValueError, match='not available in the package repository'):
         pms.resolve_dependencies('app', '1.0.0')
+
+
+def test_resolve_dependencies_local_package_not_in_repo(pms):
+    """Installing a local .tar.gz package not listed in _repository_info must resolve its metadata."""
+    pms._repository_info = {
+        'other-repo-pkg': {'1.0.0': {'metadata': {}}},
+        'dep-a': {'2.0.0': {'metadata': {'dependencies': []}}},
+    }
+    local_metadata = {'name': 'local-only-pkg', 'version': '1.2.3', 'dependencies': ['dep-a (>= 1.0.0)']}
+    result = pms.resolve_dependencies('local-only-pkg', '1.2.3', package_metadata=local_metadata)
+    assert result == {'local-only-pkg': '1.2.3', 'dep-a': '2.0.0'}

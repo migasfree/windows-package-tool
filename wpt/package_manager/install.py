@@ -165,7 +165,10 @@ class InstallMixin:
         try:
             logger.debug('Resolving dependencies for %s', package_metadata['name'])
             packages_to_install = self.resolve_dependencies(
-                package_metadata['name'], package_metadata['version'], installed_packages
+                package_metadata['name'],
+                package_metadata['version'],
+                installed_packages,
+                package_metadata=package_metadata,
             )
             del packages_to_install[package_metadata['name']]
         except ValueError as e:
@@ -202,6 +205,7 @@ class InstallMixin:
         package_version: str,
         installed_packages: Optional[Dict[str, str]] = None,
         processed_packages: Optional[Dict[str, str]] = None,
+        package_metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, str]:
         """
         Resolves package dependencies iteratively.
@@ -214,6 +218,7 @@ class InstallMixin:
             package_version (str)
             installed_packages (dict): ({name1: version1, name2: version2, ...})
             processed_packages (dict): Reserved for API compatibility (ignored).
+            package_metadata (dict): Optional pre-loaded metadata for the root package.
 
         Raises:
             ValueError: if circular dependency is detected
@@ -236,8 +241,11 @@ class InstallMixin:
 
             resolved[current_name] = current_version
 
-            package_metadata = self._get_package_metadata(current_name, current_version)
-            dependencies = package_metadata.get('dependencies', [])
+            if current_name == package_name and package_metadata is not None:
+                current_metadata = package_metadata
+            else:
+                current_metadata = self._get_package_metadata(current_name, current_version)
+            dependencies = current_metadata.get('dependencies', [])
 
             new_path = path | {current_name}
 

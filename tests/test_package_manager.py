@@ -158,6 +158,27 @@ class TestGetRepositorySources:
         assert 'https://example.com/repo' in result
         assert 'https://another.com/repo' in result
 
+    def test_ignores_blank_lines_and_indented_comments(self, pms, mocker, tmp_path):
+        sources_file = tmp_path / 'sources.list'
+        sources_file.write_text('\n  # comment\nhttps://example.com/repo\n\n   \nhttps://another.com/repo pms\n')
+        mocker.patch('wpt.package_manager.repository.SOURCES_PATH', str(sources_file))
+        result = pms.get_repository_sources()
+        assert result == ['https://example.com/repo', 'https://another.com/repo pms']
+
+    def test_update_handles_url_without_components(self, pms, mocker):
+        pms.config = MagicMock()
+        pms.config.gpg_verify = 'disabled'
+        mocker.patch('wpt.package_manager.repository.check_app_dirs')
+        mocker.patch.object(pms, 'get_repository_sources', return_value=['https://single-url.repo/pms'])
+        mock_response = MagicMock()
+        mock_response.text = json.dumps({'pkg': {'1.0': {'metadata': {}}}})
+        mocker.patch('wpt.package_manager.repository.requests.get', return_value=mock_response)
+        mocker.patch('builtins.open', mocker.mock_open())
+        mocker.patch('json.dump')
+
+        info = pms.update_local_repo_info(regenerate=True)
+        assert info['pkg']['1.0']['metadata']['url'] == 'https://single-url.repo/pms'
+
 
 class TestRepositoryWarnings:
     """Tests for repository security warnings (SEC-002)."""

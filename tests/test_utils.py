@@ -31,6 +31,13 @@ class TestParseDependency:
         assert name == 'another-pkg'
         assert version == '(= 2.5.0)'
 
+    def test_name_with_compact_operator_and_parens(self):
+        for expr in ('my-package (>=1.0.0)', 'my-package(>=1.0.0)', 'my-package(>= 1.0.0)'):
+            name, version = parse_dependency(expr)
+            assert name == 'my-package'
+            assert version == '(>= 1.0.0)'
+            assert parse_version(version) == ('>=', '1.0.0')
+
 
 class TestParseVersion:
     """Tests for the parse_version function."""
@@ -54,6 +61,10 @@ class TestParseVersion:
         condition, version = parse_version('(< 2.0.0)')
         assert condition == '<'
         assert version == '2.0.0'
+
+    def test_compact_operator(self):
+        assert parse_version('(>=1.2.3)') == ('>=', '1.2.3')
+        assert parse_version('>=1.2.3') == ('>=', '1.2.3')
 
 
 class TestCheckVersionCondition:

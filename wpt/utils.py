@@ -287,6 +287,10 @@ def create_package_info(directory: str, package_name: str) -> None:
                     f.write(f'{item}\n')
 
 
+DEPENDENCY_RE = re.compile(r'^([a-zA-Z0-9_-]+)\s*(?:\(\s*([<>]=?|=)\s*([^)]+?)\s*\))?$')
+VERSION_CONSTRAINT_RE = re.compile(r'^\(?\s*([<>]=?|=)\s*([^)\s]+)\s*\)?$')
+
+
 def check_metadata_content(metadata: Dict[str, Any]) -> None:
     required_keys = ['name', 'version', 'maintainer', 'description', 'specification']
     for key in required_keys:
@@ -302,7 +306,7 @@ def check_metadata_content(metadata: Dict[str, Any]) -> None:
 
         # Check if each dependency is in the expected format
         for dependency in metadata['dependencies']:
-            match = re.match(r'^[a-zA-Z0-9_-]+(\s*\(([<>]=?|=)\s*([^)]+)\))?$', dependency)
+            match = DEPENDENCY_RE.match(dependency)
             if not match:
                 raise ValueError(f'dependency is not in the expected format: {dependency}')
 
@@ -390,15 +394,23 @@ def is_package_installed(name: str, version: str) -> bool:
 
 def parse_dependency(dependency: str) -> Tuple[str, Optional[str]]:
     """
-    Parses a dependency string in name and version string
+    Parses a dependency string in name and version constraint string.
 
     :param dependency: dependency string
-    :return: Tuple with name and version string
+    :return: Tuple with name and version constraint string
     """
-    if ' ' in dependency:
-        dependency_name, dependency_version = dependency.split(' ', 1)
+    dep = dependency.strip()
+    match = DEPENDENCY_RE.match(dep)
+    if match:
+        name = match.group(1)
+        if match.group(2) and match.group(3):
+            return name, f'({match.group(2)} {match.group(3).strip()})'
+        return name, None
+
+    if ' ' in dep:
+        dependency_name, dependency_version = dep.split(' ', 1)
     else:
-        dependency_name = dependency
+        dependency_name = dep
         dependency_version = None
 
     return dependency_name, dependency_version
@@ -406,17 +418,19 @@ def parse_dependency(dependency: str) -> Tuple[str, Optional[str]]:
 
 def parse_version(version: Optional[str]) -> Tuple[str, Optional[str]]:
     """
-    Parses a version string in condition and version
+    Parses a version string in condition and version.
 
     :param version: version string
     :return: tuple with condition and version
     """
-    if not version or ' ' not in version:
+    if not version:
         return '=', None
 
-    condition, version = version.replace('(', '').replace(')', '').split(' ', 1)
+    match = VERSION_CONSTRAINT_RE.match(version.strip())
+    if not match:
+        return '=', None
 
-    return condition, version
+    return match.group(1), match.group(2)
 
 
 def select_latest_version(
