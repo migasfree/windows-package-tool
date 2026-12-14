@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 
 import packaging.version
 
+from . import exit_codes
 from .config import get_config
 from .logging import logger
 from .settings import (
@@ -66,10 +67,10 @@ def check_app_dirs() -> None:
                 os.makedirs(item)
             except PermissionError:
                 print(f'Insufficient permissions to create directory: {item}')
-                sys.exit(errno.EACCES)
+                sys.exit(exit_codes.PERM)
             except OSError:
                 print(f'Problem creating app directory {item}')
-                sys.exit(errno.EPERM)
+                sys.exit(exit_codes.PERM)
 
 
 def _validate_tar_members(tar: tarfile.TarFile, dest_dir: str) -> None:
@@ -133,14 +134,14 @@ def ensure_single_instance() -> None:
         # Check if error is due to lock held
         if e.errno in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
             print('Another instance of the CLI is already running.')
-            sys.exit(errno.ECANCELED)
+            sys.exit(exit_codes.CANCELED)
         else:
             # Other error (e.g. permission denied)
             print(f'Could not acquire lock on {LOCK_FILE}: {e}')
-            sys.exit(errno.EPERM)
+            sys.exit(exit_codes.PERM)
     except Exception as e:
         print(f'Unexpected error acquiring lock: {e}')
-        sys.exit(errno.EPERM)
+        sys.exit(exit_codes.PERM)
 
 
 def get_exec_file(file: str) -> Optional[str]:
@@ -212,10 +213,22 @@ def run_script(script: str, timeout: Optional[int] = None, env: Optional[Dict[st
     if script_file.endswith('.cmd'):
         cmd = ['cmd', '/c', script_file]
     elif script_file.endswith('.ps1'):
-        # Use RemoteSigned policy to prevent unsigned remote scripts
-        cmd = ['powershell', '-ExecutionPolicy', 'RemoteSigned', '-File', script_file]
+        cmd = [
+            'powershell',
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'RemoteSigned',
+            '-File',
+            script_file,
+        ]
     elif script_file.endswith('.py'):
-        cmd = ['python', script_file]
+        python_bin = shutil.which('python') or shutil.which('python3')
+        if not python_bin and not getattr(sys, 'frozen', False):
+            python_bin = sys.executable
+        if not python_bin:
+            raise RuntimeError(f'Python interpreter not found in PATH to execute script: {script_file}')
+        cmd = [python_bin, script_file]
 
     if cmd:
         current_env = os.environ.copy()

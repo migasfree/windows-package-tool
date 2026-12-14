@@ -19,7 +19,7 @@ import os
 import shutil
 import tempfile
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import packaging.version
 from rich.prompt import Confirm
@@ -28,6 +28,7 @@ from ..logging import logger
 from ..settings import PKG_INFO_PATH, PMS_PACKAGES_PATH, PMS_TEMP_PATH
 from ..utils import (
     check_app_dirs,
+    check_version_condition,
     create_package_info,
     delete_files_with_pattern,
     extract_tar_gz,
@@ -227,12 +228,13 @@ class InstallMixin:
             package_metadata (dict): Optional pre-loaded metadata for the root package.
 
         Raises:
-            ValueError: if circular dependency is detected
+            ValueError: if circular dependency or version conflict is detected
         """
         if installed_packages is None:
             installed_packages = {}
 
         resolved = {}  # type: Dict[str, str]
+        constraints: Dict[str, List[Tuple[str, str]]] = {}
         # Work queue: list of (name, version, path) to process
         pending = [(package_name, package_version, frozenset())]  # type: List
 
@@ -259,13 +261,38 @@ class InstallMixin:
                 dependency_name, dependency_version = parse_dependency(dependency)
                 condition, version = parse_version(dependency_version)
 
-                if is_dependency_installed(dependency_name, condition, version, installed_packages):
-                    continue
-
                 if dependency_name in new_path:
                     raise ValueError(f'Circular dependency detected: {dependency_name}')
 
+                if version is not None:
+                    constraints.setdefault(dependency_name, []).append((condition, version))
+
+                if dependency_name in resolved:
+                    if version is not None and not check_version_condition(
+                        packaging.version.parse(resolved[dependency_name]),
+                        condition,
+                        packaging.version.parse(version),
+                    ):
+                        raise ValueError(
+                            f'Dependency conflict for {dependency_name}: '
+                            f'selected {resolved[dependency_name]}, but {current_name} requires {condition} {version}.'
+                        )
+                    continue
+
+                if is_dependency_installed(dependency_name, condition, version, installed_packages):
+                    continue
+
                 dep_version = self._get_latest_dependency_version(dependency_name, version, condition)
+                for prev_cond, prev_ver in constraints.get(dependency_name, []):
+                    if not check_version_condition(
+                        packaging.version.parse(str(dep_version)),
+                        prev_cond,
+                        packaging.version.parse(prev_ver),
+                    ):
+                        raise ValueError(
+                            f'Dependency conflict for {dependency_name}: '
+                            f'candidate {dep_version} does not satisfy {prev_cond} {prev_ver}.'
+                        )
                 pending.append((dependency_name, str(dep_version), new_path))
 
         installed_packages.update(resolved)

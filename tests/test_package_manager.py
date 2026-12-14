@@ -341,16 +341,22 @@ class TestRepoUpdateErrors:
             pms.update_local_repo_info()
 
         mock_logger.error.assert_called()
-        mock_logger.debug.assert_called()
 
-        # Iterate over all debug calls to find the one with the HTML content
-        found = False
-        for call_args in mock_logger.debug.call_args_list:
-            args, _ = call_args
-            if '<html>Error 403</html>' in args[0] or (len(args) > 1 and '<html>Error 403</html>' in str(args[1])):
-                found = True
-                break
-        assert found, 'HTML error content not found in debug logs'
+    def test_update_handles_http_status_error(self, pms, mocker):
+        import requests
+
+        mock_logger = mocker.patch('wpt.package_manager.repository.logger')
+        mock_response = MagicMock()
+        mock_response.raise_for_status.side_effect = requests.HTTPError('503 Service Unavailable')
+        mocker.patch('wpt.package_manager.repository.requests.get', return_value=mock_response)
+        mocker.patch('wpt.package_manager.repository.check_app_dirs')
+        mocker.patch.object(pms, 'get_repository_sources', return_value=['http://test.repo pms'])
+        mocker.patch('wpt.package_manager.repository.write_json_atomic')
+
+        info = pms.update_local_repo_info(regenerate=True)
+        assert info == {}
+        mock_logger.error.assert_called()
+        assert '503 Service Unavailable' in str(mock_logger.error.call_args)
 
 
 class TestDownloadPackage:

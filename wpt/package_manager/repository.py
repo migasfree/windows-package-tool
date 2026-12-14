@@ -53,6 +53,8 @@ from ..utils import (
     write_json_atomic,
 )
 
+DEFAULT_HTTP_TIMEOUT = (10, 60)  # (connect, read) seconds
+
 
 class RepositoryMixin:
     """Mixin class for repository operations."""
@@ -102,7 +104,14 @@ class RepositoryMixin:
                     logger.warning('Using insecure repository: %s', url)
 
                 # Make a request to the repository's index file
-                response = requests.get(f'{url}/{REPO_FILE}', verify=self.verify)
+                try:
+                    response = requests.get(f'{url}/{REPO_FILE}', verify=self.verify, timeout=DEFAULT_HTTP_TIMEOUT)
+                    response.raise_for_status()
+                except requests.RequestException as e:
+                    logger.error('Failed to download package index from %s: %s', url, e)
+                    if not self.quiet:
+                        self.console.print(f'[error]Failed to download repository index from {url}: {e}[/error]')
+                    continue
 
                 try:
                     repo_info = json.loads(response.text)
@@ -128,7 +137,7 @@ class RepositoryMixin:
                     else:
                         sig_url = f'{url}/packages.json.sig'
                         try:
-                            sig_response = requests.get(sig_url, verify=self.verify)
+                            sig_response = requests.get(sig_url, verify=self.verify, timeout=DEFAULT_HTTP_TIMEOUT)
                         except requests.RequestException as e:
                             msg = f'Failed to fetch GPG signature from {url}: {e}'
                             if must_verify:
@@ -273,7 +282,8 @@ class RepositoryMixin:
                 disable=self.quiet,
             ) as progress:
                 task = progress.add_task(f'Downloading {filename}', total=None)
-                response = requests.get(url, stream=True, verify=self.verify)
+                response = requests.get(url, stream=True, verify=self.verify, timeout=DEFAULT_HTTP_TIMEOUT)
+                response.raise_for_status()
                 total_length = response.headers.get('content-length')
 
                 if total_length:

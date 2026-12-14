@@ -486,10 +486,23 @@ class TestRunScriptSecurity:
         mock_run = mocker.patch('wpt.utils.subprocess.run')
         mock_run.return_value.stdout = ''
         run_script(str(tmp_path / 'test'))
-        # Verify ExecutionPolicy is set
+        # Verify ExecutionPolicy and non-interactive/profile isolation flags are set
         call_args = mock_run.call_args[0][0]
+        assert '-NoProfile' in call_args
+        assert '-NonInteractive' in call_args
         assert '-ExecutionPolicy' in call_args
         assert 'RemoteSigned' in call_args
+
+    def test_frozen_python_script_missing_python_raises(self, tmp_path, mocker):
+        from wpt.utils import run_script
+
+        script = tmp_path / 'hook.py'
+        script.write_text("print('hi')")
+        mocker.patch('wpt.utils.shutil.which', return_value=None)
+        mocker.patch('wpt.utils.sys.frozen', True, create=True)
+
+        with pytest.raises(RuntimeError, match='Python interpreter not found'):
+            run_script(str(tmp_path / 'hook'))
 
 
 class TestIsAdmin:
@@ -550,24 +563,22 @@ class TestCheckAppDirs:
         assert mock_makedirs.call_count == 5
 
     def test_permission_error(self, mocker, capsys):
-        import errno
-
+        from wpt import exit_codes
         from wpt.utils import check_app_dirs
 
         mocker.patch('os.path.exists', return_value=False)
         mocker.patch('os.makedirs', side_effect=PermissionError('Boom'))
 
-        # Should call sys.exit with EACCES
+        # Should call sys.exit with exit_codes.PERM
         with pytest.raises(SystemExit) as exc:
             check_app_dirs()
 
-        assert exc.value.code == errno.EACCES
+        assert exc.value.code == exit_codes.PERM
         captured = capsys.readouterr()
         assert 'Insufficient permissions' in captured.out
 
     def test_os_error(self, mocker, capsys):
-        import errno
-
+        from wpt import exit_codes
         from wpt.utils import check_app_dirs
 
         mocker.patch('os.path.exists', return_value=False)
@@ -576,7 +587,7 @@ class TestCheckAppDirs:
         with pytest.raises(SystemExit) as exc:
             check_app_dirs()
 
-        assert exc.value.code == errno.EPERM
+        assert exc.value.code == exit_codes.PERM
         captured = capsys.readouterr()
         assert 'Problem creating app directory' in captured.out
 
@@ -606,6 +617,7 @@ class TestEnsureSingleInstance:
     def test_already_running_failure(self, mocker, capsys):
         import errno
 
+        from wpt import exit_codes
         from wpt.utils import ensure_single_instance
 
         mocker.patch('os.open', return_value=123)
@@ -623,13 +635,12 @@ class TestEnsureSingleInstance:
         with pytest.raises(SystemExit) as exc:
             ensure_single_instance()
 
-        assert exc.value.code == errno.ECANCELED
+        assert exc.value.code == exit_codes.CANCELED
         captured = capsys.readouterr()
         assert 'Another instance of the CLI is already running' in captured.out
 
     def test_permission_failure(self, mocker, capsys):
-        import errno
-
+        from wpt import exit_codes
         from wpt.utils import ensure_single_instance
 
         # Mock os.open to fail with PermissionError
@@ -639,7 +650,7 @@ class TestEnsureSingleInstance:
         with pytest.raises(SystemExit) as exc:
             ensure_single_instance()
 
-        assert exc.value.code == errno.EPERM
+        assert exc.value.code == exit_codes.PERM
         captured = capsys.readouterr()
         assert 'Could not acquire lock' in captured.out
 

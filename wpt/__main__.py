@@ -22,15 +22,17 @@ from rich.console import Console
 from wpt import __version__, exit_codes, gpg
 from wpt.logging import configure_logging, logger
 from wpt.package_manager import PackageManager
-from wpt.settings import PMS, PROGRAM, PROGRAM_DESC
+from wpt.settings import PROGRAM, PROGRAM_DESC
 from wpt.utils import ensure_single_instance, is_admin
 
 console = Console()
+LOCKED_COMMANDS = {'install', 'remove', 'update', 'upgrade', 'clean', 'import-key'}
+ADMIN_COMMANDS = {'install', 'remove', 'update', 'upgrade', 'clean', 'import-key'}
 
 
 def parse_args(argv) -> argparse.Namespace:
     # Define the command-line interface
-    parser = argparse.ArgumentParser(prog=PMS, description=PROGRAM_DESC)
+    parser = argparse.ArgumentParser(prog='wpt', description=PROGRAM_DESC)
 
     parser.add_argument('-q', '--quiet', action='store_true', help='perform operations with minimal (or null) output')
     parser.add_argument('-d', '--debug', action='store_true', help='enable debug output to console')
@@ -115,8 +117,6 @@ def parse_args(argv) -> argparse.Namespace:
 
 
 def main(argv=None):
-    ensure_single_instance()
-
     if argv is None:
         argv = sys.argv[1:]
 
@@ -127,9 +127,12 @@ def main(argv=None):
     if hasattr(args, 'quiet') and not args.quiet:
         console.print(f'[bold]{PROGRAM}[/bold] {__version__}\n')
 
-    if args.command in ['install', 'remove', 'update', 'upgrade', 'clean'] and not is_admin():
+    if args.command in ADMIN_COMMANDS and not is_admin():
         console.print('[error]This command requires administrator privileges.[/error]')
         sys.exit(exit_codes.PERM)
+
+    if args.command in LOCKED_COMMANDS:
+        ensure_single_instance()
 
     if args.ca_cert:
         verify = args.ca_cert

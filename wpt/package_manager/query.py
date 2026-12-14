@@ -16,7 +16,6 @@
 """Query operations mixin for PackageManager."""
 
 import contextlib
-import errno
 import json
 import os
 import re
@@ -24,6 +23,8 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from rich.table import Table
+
+from .. import exit_codes
 
 with contextlib.suppress(ImportError):
     import winreg
@@ -317,12 +318,12 @@ class QueryMixin:
                 sys.exit()
         except ValueError:
             if is_installed:
-                sys.exit(errno.ENODATA)
+                sys.exit(exit_codes.NOT_FOUND)
 
             status = get_package_status(package_name)
             if not status:
                 self.console.print(f'[yellow]{package_name} has never been installed or removed on the system[/yellow]')
-                sys.exit(errno.ENODATA)
+                sys.exit(exit_codes.NOT_FOUND)
 
         self.show_status(package_name, status)
 

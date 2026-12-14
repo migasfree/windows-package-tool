@@ -144,3 +144,14 @@ def test_resolve_dependencies_local_package_not_in_repo(pms):
     local_metadata = {'name': 'local-only-pkg', 'version': '1.2.3', 'dependencies': ['dep-a (>= 1.0.0)']}
     result = pms.resolve_dependencies('local-only-pkg', '1.2.3', package_metadata=local_metadata)
     assert result == {'local-only-pkg': '1.2.3', 'dep-a': '2.0.0'}
+
+
+def test_diamond_dependency_version_conflict_raises(pms):
+    pms._repository_info = {
+        'app': {'1.0.0': {'metadata': {'dependencies': ['branch-a', 'branch-b']}}},
+        'branch-a': {'1.0.0': {'metadata': {'dependencies': ['shared (>= 2.0.0)']}}},
+        'branch-b': {'1.0.0': {'metadata': {'dependencies': ['shared (< 2.0.0)']}}},
+        'shared': {'1.0.0': {'metadata': {}}, '2.0.0': {'metadata': {}}},
+    }
+    with pytest.raises(ValueError, match='Dependency conflict for shared'):
+        pms.resolve_dependencies('app', '1.0.0')

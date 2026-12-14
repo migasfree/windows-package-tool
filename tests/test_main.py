@@ -51,20 +51,24 @@ class TestArgParsing:
 
 
 class TestAdminCheck:
-    @pytest.mark.parametrize('command', ['install', 'remove', 'update', 'upgrade', 'clean'])
+    @pytest.mark.parametrize('command', ['install', 'remove', 'update', 'upgrade', 'clean', 'import-key'])
     def test_commands_require_admin(self, command, mock_pm, mock_ensure_single_instance, mocker, capsys):
         mocker.patch('wpt.__main__.is_admin', return_value=False)
-        mocker.patch('sys.exit')
+        mocker.patch('sys.exit', side_effect=lambda code=0: (_ for _ in ()).throw(SystemExit(code)))
 
         args = [command]
         if command in ['install', 'remove']:
             args.append('pkg')
+        elif command == 'import-key':
+            args.append('key.asc')
 
-        main(args)
+        with pytest.raises(SystemExit) as exc:
+            main(args)
 
         captured = capsys.readouterr()
         assert 'administrator privileges' in captured.out
-        sys.exit.assert_called_with(errno.EPERM)
+        assert exc.value.code == errno.EPERM
+        mock_ensure_single_instance.assert_not_called()
 
     @pytest.mark.parametrize('command', ['list', 'search', 'status', 'build', 'info', 'files', 'download', 'config'])
     def test_commands_no_require_admin(self, command, mock_pm, mock_ensure_single_instance, mocker):
@@ -79,7 +83,8 @@ class TestAdminCheck:
             args.append('dir')
 
         main(args)
-        # Mock PM should be called
+        # Read-only commands should not acquire the single-instance lock
+        mock_ensure_single_instance.assert_not_called()
         mock_pm.assert_called()
 
 
@@ -171,6 +176,7 @@ class TestCommandDispatch:
         mocker.patch('sys.exit')
 
         main(['import-key', 'keyfile'])
+        mock_ensure_single_instance.assert_called_once()
         sys.exit.assert_called_with(1)
 
     @patch('wpt.gpg.import_key')

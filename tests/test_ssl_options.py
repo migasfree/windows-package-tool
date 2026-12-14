@@ -33,7 +33,7 @@ def test_download_package_verify_true(mock_get):
     with contextlib.suppress(Exception):
         pms.download_package(metadata)
 
-    mock_get.assert_called_with('http://repo/pkg.tar.gz', stream=True, verify=True)
+    mock_get.assert_called_with('http://repo/pkg.tar.gz', stream=True, verify=True, timeout=(10, 60))
 
 
 @patch('wpt.package_manager.repository.requests.get')
@@ -50,4 +50,4 @@ def test_download_package_verify_false(mock_get):
     with contextlib.suppress(Exception):
         pms.download_package(metadata)
 
-    mock_get.assert_called_with('http://repo/pkg.tar.gz', stream=True, verify=False)
+    mock_get.assert_called_with('http://repo/pkg.tar.gz', stream=True, verify=False, timeout=(10, 60))
