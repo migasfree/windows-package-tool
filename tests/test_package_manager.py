@@ -179,6 +179,43 @@ class TestGetRepositorySources:
         assert info['pkg']['1.0']['metadata']['url'] == 'https://single-url.repo/pms'
         mock_write.assert_called_once()
 
+    def test_update_merges_versions_without_overwriting_higher_priority_repo(self, pms, mocker):
+        pms.config = MagicMock()
+        pms.config.gpg_verify = 'disabled'
+        mocker.patch('wpt.package_manager.repository.check_app_dirs')
+        mocker.patch.object(
+            pms,
+            'get_repository_sources',
+            return_value=['https://primary.repo/pms', 'https://secondary.repo/pms'],
+        )
+        resp_primary = MagicMock(
+            text=json.dumps(
+                {
+                    'pkg': {
+                        '1.0': {'metadata': {'name': 'pkg', 'version': '1.0'}, 'hash': 'primary-1.0'},
+                    }
+                }
+            )
+        )
+        resp_secondary = MagicMock(
+            text=json.dumps(
+                {
+                    'pkg': {
+                        '1.0': {'metadata': {'name': 'pkg', 'version': '1.0'}, 'hash': 'evil-1.0'},
+                        '2.0': {'metadata': {'name': 'pkg', 'version': '2.0'}, 'hash': 'secondary-2.0'},
+                    }
+                }
+            )
+        )
+        mocker.patch('wpt.package_manager.repository.requests.get', side_effect=[resp_primary, resp_secondary])
+        mocker.patch('wpt.package_manager.repository.write_json_atomic')
+
+        info = pms.update_local_repo_info(regenerate=True)
+        assert info['pkg']['1.0']['hash'] == 'primary-1.0'
+        assert info['pkg']['1.0']['metadata']['url'] == 'https://primary.repo/pms'
+        assert info['pkg']['2.0']['hash'] == 'secondary-2.0'
+        assert info['pkg']['2.0']['metadata']['url'] == 'https://secondary.repo/pms'
+
 
 class TestRepositoryWarnings:
     """Tests for repository security warnings (SEC-002)."""

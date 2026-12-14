@@ -164,12 +164,29 @@ class RepositoryMixin:
                                     continue
                                 logger.warning(msg)
 
-                # Add the URL to the package metadata
-                for _package_name, package_info in repo_info.items():
-                    for _version, version_info in package_info.items():
-                        version_info['metadata']['url'] = url
+                if not isinstance(repo_info, dict):
+                    logger.error('Invalid repository index format from %s (expected JSON object)', url)
+                    continue
 
-                self._repository_info.update(repo_info)
+                # Merge per package/version preserving earlier (higher-priority) sources
+                for package_name, package_info in repo_info.items():
+                    if not isinstance(package_info, dict):
+                        continue
+                    target_versions = self._repository_info.setdefault(package_name, {})
+                    for version, version_info in package_info.items():
+                        if not isinstance(version_info, dict):
+                            continue
+                        if version in target_versions:
+                            logger.warning(
+                                'Ignoring shadowed package %s_%s from %s (already provided by %s)',
+                                package_name,
+                                version,
+                                url,
+                                target_versions[version].get('metadata', {}).get('url', 'earlier source'),
+                            )
+                            continue
+                        version_info.setdefault('metadata', {})['url'] = url
+                        target_versions[version] = version_info
 
         logger.debug('Local repository info updated with %d packages', len(self._repository_info))
 
