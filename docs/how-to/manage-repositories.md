@@ -4,16 +4,15 @@ Configure where WPT looks for software packages.
 
 ## Adding a Repository
 
-WPT looks for repository URLs in the `sources.json` file.
+WPT looks for repository URLs in the `%PROGRAMDATA%\wpt\sources.list` file (one source per line; `#` comments and blank lines are ignored).
 
-1. Locate your `sources.json` (usually in the application directory).
-2. Add the base URL of your repository:
+1. Locate or create `%PROGRAMDATA%\wpt\sources.list`.
+2. Add your repository URLs (with optional component names):
 
-```json
-[
-    "https://packages.example.com/repo",
-    "https://another-repo.org/stable"
-]
+```text
+# Primary repository
+https://packages.example.com/repo pms
+https://another-repo.org/stable
 ```
 
 ## Repository Structure
@@ -30,7 +29,7 @@ Example `packages.json`:
     "my-app": {
         "1.0.0": {
             "metadata": { ... },
-            "filename": "my-app_1.0.0_x86_64.tar.gz",
+            "filename": "my-app_1.0.0_x64.tar.gz",
             "hash": "sha256:..."
         }
     }
@@ -63,6 +62,9 @@ To verify signatures, you must first trust the repository's public key:
     [gpg]
     verify = required
     ```
+
+> [!NOTE]
+> Even with the default `verify = optional`, once trusted keys have been imported into `%PROGRAMDATA%\wpt\keys`, unsigned repositories (`packages.json` without `packages.json.sig`) and invalid signatures are rejected.
 
 ## Refreshing Local Cache
 

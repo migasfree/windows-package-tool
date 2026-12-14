@@ -22,10 +22,12 @@ Values from later files override earlier ones, allowing customization without mo
 
 ## Auto-deployment
 
-On first run, if the configuration file doesn't exist, wpt automatically:
+On first CLI run, if the configuration file doesn't exist, wpt automatically:
 
 - Copies the default `wpt.conf` from the package installation
 - Creates the `conf.d/` directory
+
+> **Note:** INI variable interpolation is disabled, so literal `%` characters (such as Windows environment variables or URL-encoded strings) can be used safely. Malformed INI syntax or invalid `[gpg] verify` values fail closed with a configuration error.
 
 ## Configuration Options
 
@@ -130,10 +132,7 @@ verify = false
 
 ## Log File Location
 
-The log file is stored in the system's temporary directory:
-
-- **Windows**: `%TEMP%\wpt.log`
-- **Linux** (for development): `/tmp/wpt.log`
+The log file is stored in the system's temporary directory (`%TEMP%\wpt.log`).
 
 Log rotation is enabled with:
 
@@ -142,11 +141,13 @@ Log rotation is enabled with:
 
 ## System Paths
 
-WPT uses the following system locations (defined by `PMS_DATA_PATH`):
+WPT uses the following system locations (data paths defined by `PMS_DATA_PATH`):
 
-- **Data Directory**: `%PROGRAMDATA%\wpt` (Windows) or `/var/lib/wpt` (Linux)
+- **Binary Install Directory**: `%PROGRAMFILES%\wpt` - Holds `wpt.exe`, runtime libraries, and default config templates.
+- **Data Directory**: `%PROGRAMDATA%\wpt` - Root directory for configuration, repositories, and state (`PMS_DATA_PATH`).
+- **GPG Keyring**: `%PROGRAMDATA%\wpt\keys` - Isolated keyring for trusted repository keys.
 - **Managed Packages**: `%PROGRAMDATA%\wpt\packages` - Files installed by `wpt` are copied here.
-- **Lock File**: `%PROGRAMDATA%\wpt\wpt.lock` - Ensures single instance execution.
+- **Lock File**: `%PROGRAMDATA%\wpt\wpt.lock` - Ensures single instance execution for state-modifying commands.
 
 ## Active Configuration Diagnosis
 

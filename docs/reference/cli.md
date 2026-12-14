@@ -23,7 +23,7 @@ if any script fails, the system is rolled back to its previous state naturally.
 
 **Arguments**:
 
-- `package`: Name of the package to install. Supports `name=version` format.
+- `package`: Name of the package to install (`<name>` or `<name>=<version>`), or path to a local `.tar.gz` package archive.
 
 ---
 
@@ -136,7 +136,7 @@ Lists all files installed on the system by a specific package (analogous to `dpk
 
 ### `download`
 
-Downloads a package file (`.wpt`) without installing it. Verification is performed automatically.
+Downloads a package archive (`.tar.gz`) without installing it. SHA-256 verification is performed automatically.
 
 **Usage**: `wpt download [-h] [-o OUTPUT] package`
 
@@ -148,13 +148,13 @@ Downloads a package file (`.wpt`) without installing it. Verification is perform
 
 ### `import-key`
 
-Imports a GPG public key for repository signature verification.
+Imports a GPG public key into WPT's isolated keyring (`%PROGRAMDATA%\wpt\keys`) for repository signature verification. Requires administrator privileges.
 
 **Usage**: `wpt import-key keyfile`
 
 **Arguments**:
 
-- `keyfile`: Path to the public key file (`.gpg` or `.pub`)
+- `keyfile`: Path to the public key file (`.asc`, `.gpg`, or `.pub`)
 
 ---
 

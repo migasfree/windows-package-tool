@@ -49,7 +49,7 @@ Use the `wpt build` command pointing to your source directory:
 wpt build my-app-source/
 ```
 
-This will generate a `my-app_1.0.0_x86_64.tar.gz` file ready for distribution.
+This will generate a `my-app_1.0.0_x64.tar.gz` file next to `my-app-source/` ready for distribution.
 
 ## Best Practices
 

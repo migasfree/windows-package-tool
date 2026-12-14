@@ -18,7 +18,7 @@ Terminal output only (unless `-i` is used for scripting). Output is a series of 
 | Argument | Required | Description |
 |----------|----------|-------------|
 | `package` | Yes | Name of the package to check |
-| `-i` / `--is-installed` | No | Silent mode: exit with code `0` if installed, `ENODATA` if not. No text output. |
+| `-i` / `--is-installed` | No | Silent mode: exit with code `0` if installed, `exit_codes.NOT_FOUND` (`2`) if not. No text output. |
 
 ## Fields
 
@@ -41,7 +41,7 @@ Terminal output only (unless `-i` is used for scripting). Output is a series of 
   1. Looks up the package in `status.json`.
   2. If found **and** the package is currently installed (desired `i`, current `i`): loads and displays metadata, then shows the desired and current status codes with their labels and any stored dates.
   3. If not installed but has a history entry: loads the raw status entry and displays the historical state (including desired `r`, current `n` for removed packages).
-  4. If the package has never appeared in `status.json`: prints a yellow message stating it has never been installed or removed, then exits with `ENODATA`.
+  4. If the package has never appeared in `status.json`: prints a yellow message stating it has never been installed or removed, then exits with `exit_codes.NOT_FOUND` (`2`).
   5. Metadata display attempts to load from the repository cache; falls back to the local info file.
 
 ### Scripting Mode (`-i`)
@@ -49,7 +49,7 @@ Terminal output only (unless `-i` is used for scripting). Output is a series of 
 - **Trigger:** `wpt status --is-installed <package>`
 - **Behavior:**
   - If installed: exits with code `0` (no output).
-  - If not installed: exits with `ENODATA` (no output).
+  - If not installed: exits with `exit_codes.NOT_FOUND` (`2`; no output).
   - Used by `migasfree-client` and automation scripts to check package presence without parsing text output.
 
 ## Business Rules

@@ -37,4 +37,5 @@ None.
 
 - **Access Level**: Does not require Administrator elevation.
 - **Precedence Order**: Defaults are loaded first, followed by `%PROGRAMDATA%\wpt\wpt.conf` (main configuration file), and then files under `%PROGRAMDATA%\wpt\conf.d\` loaded alphabetically. Later configurations overwrite previous ones, and the origin tracking points to the last file that successfully modified the option.
+- **Parsing & Validation**: INI variable interpolation is disabled (`interpolation=None`), and malformed config files or invalid `[gpg] verify` values fail closed with `ValueError`.
 - **Rich formatting**: Respects `--quiet` global CLI option by suppressing console tables if set.

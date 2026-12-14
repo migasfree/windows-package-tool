@@ -40,8 +40,8 @@ Terminal output. On success, prints the output file path (green) and its SHA-256
 
 | Field | Required | Validation |
 |-------|----------|------------|
-| `name` | Yes | Non-empty string |
-| `version` | Yes | Non-empty string (PEP 440 recommended) |
+| `name` | Yes | Valid package identifier matching `^[a-zA-Z0-9_-]+$` |
+| `version` | Yes | Valid PEP 440 version string |
 | `maintainer` | Yes | Non-empty string |
 | `description` | Yes | Non-empty string |
 | `specification` | Yes | Must be exactly `"1.0.0"` |
@@ -72,7 +72,7 @@ Terminal output. On success, prints the output file path (green) and its SHA-256
 ### Output
 
 ```txt
-Created package file: /path/to/<name>_<version>_x64.tar.gz
+Created package file: C:\packages\<name>_<version>_x64.tar.gz
 Hash: <sha256hex>
 ```
 

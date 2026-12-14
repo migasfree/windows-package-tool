@@ -59,7 +59,7 @@ One line per package: `<name>_<version>_x64`
 
 ## Business Rules
 
-- The `--all` flag reads from the Windows Registry and is therefore Windows-only. On non-Windows systems, only the WPT-specific software list (from `status.json`) is available.
+- Both default mode and `--all` query the Windows Registry (`HKLM\SOFTWARE\wpt\Packages` and the Uninstall keys).
 - WPT packages appear in **both** the all-software list (via Registry) and the WPT-only list.
 - There is no pagination — all results are printed at once.
 - Sort order is registry enumeration order (not alphabetical).

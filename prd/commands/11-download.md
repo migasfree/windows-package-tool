@@ -30,8 +30,8 @@ Terminal output. Shows a real-time download progress bar (spinner, bar, download
   2. Looks up `<package>` in the cache. Raises `KeyError` if not found.
   3. Selects the latest version (by `packaging.version.parse`, descending sort).
   4. Constructs the download URL: `<repo_url>/<name>_<version>_x64.tar.gz`.
-  5. Streams the download to `<output_dir>/<name>_<version>_x64.tar.gz`. Shows progress bar.
-  6. Verifies the SHA-256 hash against the repository manifest entry. Raises `ValueError` on mismatch.
+  5. Streams the download atomically into a `.dl-*.tar.gz` temp file (HTTP timeout `(10, 60)` and `raise_for_status()`) with a progress bar.
+  6. Verifies the SHA-256 hash against the repository manifest entry before moving to `<output_dir>/<name>_<version>_x64.tar.gz`. Raises `ValueError` on mismatch and deletes the temp file.
   7. Prints the path to the downloaded file.
   8. The output directory is created if it does not exist (`os.makedirs`).
 
@@ -39,10 +39,10 @@ Terminal output. Shows a real-time download progress bar (spinner, bar, download
 
 | Service | URL Pattern | Trigger | Notes |
 |---------|-------------|---------|-------|
-| Package download | `GET <repo_url>/<name>_<version>_x64.tar.gz` | On command | Streamed |
+| Package download | `GET <repo_url>/<name>_<version>_x64.tar.gz` | On command | Streamed atomically, timeout `(10, 60)` |
 
 ## Business Rules
 
 - Always downloads the **latest** version available in the repository. There is no version pinning for `download`.
-- Hash verification uses SHA-256 (same as `install`). A hash mismatch produces a `ValueError` and the downloaded file is left on disk.
+- Hash verification uses SHA-256 (same as `install`). On mismatch, the temporary download is removed rather than left at the target path.
 - The command does not require admin privileges and does not modify `status.json` or the registry.

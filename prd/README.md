@@ -44,7 +44,7 @@ The primary consumers of WPT are `migasfree-client` (which calls WPT as its Wind
 | 10 | `files` | List all files installed by a package | Package Discovery | [→](./commands/14-files.md) |
 | 11 | `build` | Create a `.tar.gz` package from a source directory | Package Authoring | [→](./commands/10-build.md) |
 | 12 | `download` | Download a package file without installing it | Package Authoring | [→](./commands/11-download.md) |
-| 13 | `import-key` | Import a GPG public key into the system keyring | Repository Management | [→](./commands/12-import-key.md) |
+| 13 | `import-key` | Import a GPG public key into WPT's isolated keyring | Repository Management | [→](./commands/12-import-key.md) |
 | 14 | `config` | Show configuration information, loaded files, and origins | Configuration | [→](./commands/13-config.md) |
 
 ---
@@ -53,11 +53,11 @@ The primary consumers of WPT are `migasfree-client` (which calls WPT as its Wind
 
 ### Permission Model
 
-Commands that modify system state (`install`, `remove`, `update`, `upgrade`, `clean`) require **administrator privileges** on Windows. The tool checks `ctypes.windll.shell32.IsUserAnAdmin()` at startup for these commands and exits with `ERROR_ACCESS_DENIED` (exit code `5`) if not elevated. Read-only commands (`list`, `search`, `status`, `info`, `build`, `download`) do not require elevation.
+Commands that modify system state (`install`, `remove`, `update`, `upgrade`, `clean`, `import-key`) require **administrator privileges** on Windows. The tool checks `ctypes.windll.shell32.IsUserAnAdmin()` after argument parsing for these commands and exits with `ERROR_ACCESS_DENIED` (exit code `5`) if not elevated. Read-only and authoring commands (`list`, `search`, `status`, `info`, `files`, `build`, `download`, `config`) do not require elevation.
 
 ### Single-Instance Enforcement
 
-Only one WPT process may run at a time. A platform-specific file lock is acquired on `%PROGRAMDATA%\wpt\wpt.lock` at startup. If the lock cannot be acquired (another instance is running), the tool exits immediately with a clear error message.
+State-modifying commands (`install`, `remove`, `update`, `upgrade`, `clean`, `import-key`) acquire a platform-specific file lock on `%PROGRAMDATA%\wpt\wpt.lock` (after argument parsing and administrator validation). If the lock cannot be acquired (another instance is running), the tool exits with `exit_codes.CANCELED` (`1223` on Windows) and an error message. Read-only/build commands do not acquire the lock.
 
 ### Global CLI Flags
 
@@ -79,9 +79,14 @@ Configuration uses a **layered INI model**:
 
 Later layers override earlier ones. If `wpt.conf` does not exist, it is automatically copied from the package's bundled template on first run.
 
+### Directory Separation
+
+- **Binaries (Windows)**: `%PROGRAMFILES%\wpt\` (`wpt.exe`, runtime DLLs/libraries, bundled default config templates).
+- **State & Configuration**: `%PROGRAMDATA%\wpt\` (`wpt.conf`, `conf.d/`, `sources.list`, `status.json`, `packages.json`, `keys/`, `info/`, `packages/`, `temp/`, `wpt.lock`).
+
 ### Repository Source Format
 
-The file `%PROGRAMDATA%\wpt\sources.list` lists repository URLs, one per line. Lines beginning with `#` are ignored. Each active line must follow the format: `<url> <label>`. HTTP (non-HTTPS) sources produce a warning in the log.
+The file `%PROGRAMDATA%\wpt\sources.list` lists repository URLs, one per line. Blank lines and lines beginning with `#` (even if indented) are ignored. Each active line may be `<url>` or `<url> <component...>`. HTTP (non-HTTPS) sources produce a warning in the log.
 
 ### Package Status State Machine
 
@@ -101,9 +106,9 @@ Each package tracks two independent status dimensions:
 
 - All commands that write packages or metadata require administrator rights.
 - `install` automatically calls `update` internally if the local repo cache is empty.
-- `upgrade` calls `remove` (force) then `install` for each outdated package.
+- `upgrade` stages and verifies each new archive into `%PROGRAMDATA%\wpt\temp\upgrade-*`, re-verifies SHA-256 before replacing, caches the previous version, and rolls back automatically on failure.
 - All destructive operations (remove, overwrite) that affect dependencies ask for confirmation unless `-y` is set.
-- Script failures during `install` trigger a full rollback: managed files are deleted, metadata is removed, and status reverts to `not installed`.
+- Script or configuration failures during `install` trigger a full rollback: managed files are deleted, registry entries are removed, metadata is cleaned up, and status reverts to `not installed`.
 
 ---
 

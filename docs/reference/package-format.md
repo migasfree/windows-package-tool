@@ -12,12 +12,12 @@ package_directory/
 │   ├── metadata.json       # Mandatory metadata
 │   ├── [readme.md]         # Optional documentation
 │   ├── [changelog.md]      # Optional history
-│   ├── [preinst.py|ps1]    # Maintainer scripts
-│   ├── [install.py|ps1]
-│   ├── [postinst.py|ps1]
-│   ├── [prerm.py|ps1]
-│   ├── [remove.py|ps1]
-│   └── [postrm.py|ps1]
+│   ├── [preinst.py|ps1|cmd]  # Maintainer scripts
+│   ├── [install.py|ps1|cmd]
+│   ├── [postinst.py|ps1|cmd]
+│   ├── [prerm.py|ps1|cmd]
+│   ├── [remove.py|ps1|cmd]
+│   └── [postrm.py|ps1|cmd]
 └── [data]/                 # Optional payload files
 ```
 
@@ -25,8 +25,8 @@ package_directory/
 
 | Field | Required | Description |
 | :--- | :--- | :--- |
-| `name` | Yes | Unique package identifier |
-| `version` | Yes | Semantic versioning string |
+| `name` | Yes | Unique package identifier (`^[a-zA-Z0-9_-]+$`) |
+| `version` | Yes | Valid PEP 440 version string |
 | `description` | Yes | Brief description of the package |
 | `maintainer` | Yes | Name and email (e.g., `User <user@example.com>`) |
 | `specification` | Yes | Policy version (must be `1.0.0`) |

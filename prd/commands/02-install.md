@@ -7,7 +7,7 @@
 
 ## Overview
 
-Downloads, extracts, and configures one or more packages from the repository. Handles dependency resolution recursively, detects circular dependencies, prompts for confirmation before installing additional dependencies, and performs a complete rollback if any lifecycle script fails.
+Downloads, extracts, and configures one or more packages from the repository. Handles dependency resolution iteratively, detects circular dependencies and diamond version conflicts, prompts for confirmation before installing additional dependencies, and performs a complete rollback if configuration or any lifecycle script fails.
 
 ## Layout
 
@@ -41,10 +41,10 @@ Global flags `-q`, `-y`, `--no-check-certificate`, `--ca-cert` apply.
   3. Reads the current list of installed packages from `status.json`.
   4. Looks up `<package>` in the cache. Raises `KeyError` if not found.
   5. Sets package desired status to `i`, current status to `n` (not installed).
-  6. **Download:** Downloads the package `.tar.gz` file from the repository URL. Shows a real-time progress bar (speed, ETA, file size if `Content-Length` header present).
-  7. **Hash verification:** Verifies the downloaded file's SHA-256 hash against the repository manifest. Raises `ValueError` on mismatch — the file is not installed.
+  6. **Download:** Streams the package `.tar.gz` atomically to a `.dl-*.tar.gz` temp file (with HTTP timeout `(10, 60)` and `raise_for_status()`), showing a real-time progress bar.
+  7. **Hash & identity verification:** Verifies SHA-256 hash before moving to final target (deleting temp file on mismatch), extracts into `%PROGRAMDATA%\wpt\temp\<name>-<version>\` with `_validate_tar_members()` + `tarfile filter='data'`, and validates `name` (`^[a-zA-Z0-9_-]+$`) and PEP 440 `version`.
   8. Updates status to `u` (unpacked).
-  9. **Dependency resolution:** Traverses the dependency tree iteratively (not recursively — avoids stack overflow on deep chains). Detects circular dependencies and raises `ValueError` if found.
+  9. **Dependency resolution:** Traverses the dependency tree iteratively (not recursively — avoids stack overflow on deep chains). Accumulates version constraints to reject diamond version conflicts as well as circular dependencies (`ValueError`).
   10. **Dependency installation (interactive):** If `-y` is not set, lists all additional packages that will be installed and prompts for confirmation. User can cancel.
   11. Installs all dependencies first (recursively calling `install_package`).
   12. **Package configuration:**
@@ -56,31 +56,32 @@ Global flags `-q`, `-y`, `--no-check-certificate`, `--ca-cert` apply.
   14. Sets final status to desired `i`, current `i` with the install timestamp.
   15. Cleans up temporary extracted files and the downloaded `.tar.gz`.
 
-### Rollback on Script Failure
+### Rollback on Configuration or Script Failure
 
-- **Trigger:** Any lifecycle script (`preinst`, `install`, `postinst`) exits with a non-zero code or times out.
+- **Trigger:** Any error during `configure_package()` (including a lifecycle script exiting non-zero or timing out).
 - **Behavior:**
-  1. Deletes the managed files directory (`%PROGRAMDATA%\wpt\packages\<name>\`).
-  2. Deletes all metadata files copied to `%PROGRAMDATA%\wpt\info\` for this package.
-  3. Reverts status to desired `u`, current `n` (not installed).
-  4. Raises `RuntimeError` with a "rolled back" message.
+  1. Removes any Windows Registry entry written under `HKEY_LOCAL_MACHINE\SOFTWARE\wpt\Packages\<name>`.
+  2. Deletes the managed files directory (`%PROGRAMDATA%\wpt\packages\<name>\`).
+  3. Deletes all metadata files copied to `%PROGRAMDATA%\wpt\info\` for this package.
+  4. Reverts status to desired `u`, current `n` (not installed).
+  5. Raises `RuntimeError` with a "rolled back" message.
 
 ### Script Execution Details
 
 Scripts can be written in Python (`.py`), PowerShell (`.ps1`), or Batch (`.cmd`). The runner:
 
 - Selects the script by trying each extension in order: `.py`, `.cmd`, `.ps1`.
-- Enforces a maximum script size of 1 MB.
-- Validates the path has no `..` segments (path traversal prevention).
+- Enforces a maximum script size of 1 MB (`validate_script`).
 - Sets the `WPT_INSTALL_DIR` environment variable to the package's install directory.
-- Runs PowerShell with `-ExecutionPolicy RemoteSigned` to prevent unsigned remote scripts.
+- Runs `.py` scripts using `python` / `python3` from `PATH` (falling back to `sys.executable` only when not frozen).
+- Runs PowerShell with `-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned`.
 - Enforces a configurable timeout (default: 300 seconds).
 - Captures stdout and stderr; prints stdout to the console.
 
 ### Local Package Installation
 
-- **Trigger:** `wpt install <path/to/package.tar.gz>` (package argument contains a `/` or the file exists on disk).
-- **Behavior:** Copies the local file to the temp directory, extracts it, and proceeds with the normal installation flow. Repository cache is not required.
+- **Trigger:** `wpt install <path/to/package.tar.gz>` (argument resolves to an existing `.tar.gz` file).
+- **Behavior:** Inspects metadata and resolves dependencies directly from the local archive (`package_metadata`), installs dependencies if needed, extracts/configures the package, and preserves the user-supplied `.tar.gz` file on disk. Repository cache is only required if dependencies must be fetched.
 
 ## Dependencies
 
@@ -94,4 +95,4 @@ Scripts can be written in Python (`.py`), PowerShell (`.ps1`), or Batch (`.cmd`)
 - Installing from a `.tar.gz` file directly (local path) bypasses repository lookup.
 - Script timeout is configurable via `[scripts] timeout` in `wpt.conf` (default: 300 seconds).
 - If a package has a `data/` directory, it **must** also have both `install` and `remove` scripts (one of `.ps1`, `.cmd`, or `.py`). Otherwise, `wpt build` will refuse to create the package.
-- Circular dependencies are detected at resolution time and produce an immediate `ValueError`.
+- Circular dependencies and diamond version conflicts are detected at resolution time and produce an immediate `ValueError`.

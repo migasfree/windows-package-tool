@@ -9,9 +9,9 @@ How WPT components interact and what data flows between them.
 ```txt
 CLI (wpt/__main__.py)
     │
-    ├─ parse_args()          ← argparse: subcommands + global flags
-    ├─ is_admin()            ← Windows API check
-    ├─ ensure_single_instance() ← File lock on wpt.lock
+    ├─ parse_args()             ← argparse: subcommands + global flags
+    ├─ is_admin()               ← Windows API check (ADMIN_COMMANDS only)
+    ├─ ensure_single_instance() ← File lock on wpt.lock (LOCKED_COMMANDS only)
     │
     └─ PackageManager
            │
@@ -34,6 +34,7 @@ CLI (wpt/__main__.py)
 | `conf.d/*.conf` | `%PROGRAMDATA%\wpt\conf.d\` | INI | Admin | Layered config overrides |
 | `sources.list` | `%PROGRAMDATA%\wpt\` | Text (one URL per line) | Admin | Repository source URLs |
 | `packages.json` | `%PROGRAMDATA%\wpt\` | JSON | WPT (generated) | Local repository cache |
+| `keys/` | `%PROGRAMDATA%\wpt\keys\` | Directory | WPT (managed) | Isolated GPG keyring for trusted repository keys |
 | `status.json` | `%PROGRAMDATA%\wpt\` | JSON | WPT (generated) | Install/remove state for all packages |
 | `info/<name>.metadata.json` | `%PROGRAMDATA%\wpt\info\` | JSON | WPT (generated) | Per-package metadata copy |
 | `info/<name>.list` | `%PROGRAMDATA%\wpt\info\` | Text | WPT (generated) | Manifest of installed data files |
@@ -98,13 +99,13 @@ CLI (wpt/__main__.py)
 | `remove` | `status.json`, `info/`, `packages.json` | `status.json`, Registry | — |
 | `upgrade` | `status.json`, `packages.json` | (via install + remove) | `update`, `remove`, `install` |
 | `clean` | — | `temp/`, `packages.json` | — |
-| `list` | Registry | — | — |
+| `list` | Registry (`HKLM\...\Uninstall`, `WOW6432Node`, `HKCU`, `HKLM\SOFTWARE\wpt\Packages`), `status.json` | — | — |
 | `search` | `packages.json` | — | `update` (if cache empty) |
 | `status` | `status.json`, `packages.json`, `info/` | — | — |
 | `info` | `packages.json`, `status.json`, `info/` | — | — |
 | `build` | Source directory | `.tar.gz` output | — |
 | `download` | `packages.json` | `<output_dir>/<pkg>.tar.gz` | — |
-| `import-key` | Key file | GPG keyring | GPG binary |
+| `import-key` | Key file | `%PROGRAMDATA%\wpt\keys\` | GPG binary |
 
 ---
 

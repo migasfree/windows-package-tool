@@ -29,37 +29,37 @@ This command takes no arguments beyond the global flags (`-q`, `-y`, `--no-check
 - **Trigger:** User runs `wpt update`
 - **Behavior:**
   1. Checks that `sources.list` exists at `%PROGRAMDATA%\wpt\sources.list`. If missing, raises a `FileNotFoundError` and exits.
-  2. Reads all non-comment lines from `sources.list`. Each line has the form `<url> <label>`.
-  3. For each URL, downloads `<url>/packages.json` using HTTPS (SSL validation per config/flags).
+  2. Reads all non-empty, non-comment lines from `sources.list` (skipping blank lines and `#` comments, including indented ones). Each line has the form `<url>` or `<url> <component...>`.
+  3. For each URL, downloads `<url>/packages.json` with `DEFAULT_HTTP_TIMEOUT = (10, 60)` and `raise_for_status()` (SSL validation per config/flags).
   4. If the URL uses plain HTTP, logs a warning.
-  5. Parses the downloaded JSON. If parsing fails, logs the error and moves to the next source (partial failures do not abort the command).
+  5. Parses the downloaded JSON. If HTTP request or JSON parsing fails, logs the error and moves to the next source (partial failures do not abort the command).
   6. **GPG verification** (controlled by `[gpg] verify` config):
-     - **`required`**: Downloads `<url>/packages.json.sig`. If the file is missing or the signature fails, skips this repository entirely and logs an error.
-     - **`optional`** (default): Downloads the `.sig` file; if missing or invalid, logs a warning but continues.
+     - **`required`**: Downloads `<url>/packages.json.sig`. If GPG is unavailable, `.sig` is missing, or the signature fails, skips this repository entirely and logs an error.
+     - **`optional`** (default): Downloads `<url>/packages.json.sig`. Invalid/corrupt/untrusted signatures are always rejected; missing signatures are rejected once trusted keys exist in `%PROGRAMDATA%\wpt\keys` (and `gpg` is available). Unsigned indexes are only allowed during bootstrap before keys are imported or when `gpg` is missing.
      - **`disabled`**: Skips GPG verification entirely.
   7. Injects the source URL into each package entry's metadata.
-  8. Merges all repository data (later sources overwrite earlier ones for the same package name).
-  9. Writes the merged result to `%PROGRAMDATA%\wpt\packages.json`.
+  8. Merges all repository data per `(package, version)`: higher-priority sources (earlier in `sources.list`) are preserved and never overwritten for the same version.
+  9. Atomically writes the merged result (`write_json_atomic`) to `%PROGRAMDATA%\wpt\packages.json`.
 - **On empty result:** Prints a warning that the repository data is empty and advises checking logs.
 
 ### GPG Signature Verification Flow
 
 1. Fetch `packages.json.sig` from the same base URL.
 2. Write both files to temporary paths on disk.
-3. Run `gpg --verify <sig_path> <json_path>`.
+3. Run `gpg --homedir %PROGRAMDATA%\wpt\keys --batch --no-tty --status-fd 1 --verify <sig_path> <json_path>` and confirm `[GNUPG:] VALIDSIG ` appears in stdout.
 4. Clean up temporary files regardless of outcome.
-5. If GPG is not installed, the verification fails silently with a log warning.
+5. If GPG is not installed, logs a warning; outcome depends on `[gpg] verify` (`required` rejects, `optional` rejects if keys already exist).
 
 ## Dependencies
 
 | Service | URL Pattern | Trigger | Notes |
 |---------|-------------|---------|-------|
-| Package index | `GET <repo_url>/packages.json` | On each source | Parsed as JSON |
+| Package index | `GET <repo_url>/packages.json` | On each source | HTTP timeout `(10, 60)`, `raise_for_status()`, parsed as JSON |
 | GPG signature | `GET <repo_url>/packages.json.sig` | When GPG mode is not `disabled` | HTTP 404 treated as "no signature available" |
 
 ## Business Rules
 
-- Sources with JSON parse errors are silently skipped (logged as `ERROR`); they do not abort the entire update.
-- GPG verification requires the `gpg` binary to be available on the system PATH. If not found, verification is treated as failed.
-- The local cache (`packages.json`) is a flat merge of all sources. If the same package exists in multiple repos, the last-processed source wins.
+- Sources with HTTP or JSON parse errors are skipped (logged as `ERROR`); they do not abort the entire update.
+- GPG verification uses WPT's isolated keyring (`%PROGRAMDATA%\wpt\keys`) and requires `gpg` on `PATH`.
+- `packages.json` merges per `(package, version)` preserving `sources.list` priority order (earlier source wins on duplicate versions).
 - HTTP (non-HTTPS) sources are accepted but logged as warnings. They are not blocked.

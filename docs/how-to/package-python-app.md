@@ -218,7 +218,7 @@ def main():
     subprocess.run([sys.executable, "-m", "venv", venv_dir], check=True)
     
     # Locate pip path inside the virtual environment
-    pip_exe = os.path.join(venv_dir, "Scripts", "pip.exe") if sys.platform == 'win32' else os.path.join(venv_dir, "bin", "pip")
+    pip_exe = os.path.join(venv_dir, "Scripts", "pip.exe")
     
     # 2. Install wheels offline
     print("[*] Installing bundled wheels...")

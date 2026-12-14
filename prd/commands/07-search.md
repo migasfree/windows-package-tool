@@ -40,7 +40,7 @@ No results: Prints a yellow warning message.
 - **Behavior:**
   1. Loads repository cache. If empty, calls `update_local_repo_info()` to load from disk (not from network — `regenerate=False`).
   2. Compiles the query as a Python `re.compile(query.lower())` pattern. If query is `*` or omitted, uses `re.compile('.*')` (matches everything).
-  3. For each package in the catalog, gets the latest version (by string `max()` — **not** by semantic versioning for search purposes [TBC]).
+  3. For each package in the catalog, selects the latest version using `select_latest_version()` (PEP 440 semantics).
   4. Tests the pattern against `package_name.lower()` and `description.lower()`.
   5. Collects all matching `(name, latest_version, description)` tuples.
   6. If `--summary`: prints names sorted alphabetically.

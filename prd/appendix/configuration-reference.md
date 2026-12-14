@@ -11,7 +11,7 @@ Complete reference for all WPT configuration options.
 | `%PROGRAMDATA%\wpt\wpt.conf` | Main configuration file |
 | `%PROGRAMDATA%\wpt\conf.d\*.conf` | Drop-in override files (loaded alphabetically after main file) |
 
-If `wpt.conf` does not exist on first run, WPT automatically copies the bundled template. Drop-in files in `conf.d/` are optional and allow managed deployment of partial config overrides without modifying the main file.
+If `wpt.conf` does not exist on first CLI run, WPT automatically copies the bundled template. Drop-in files in `conf.d/` are optional and allow managed deployment of partial config overrides without modifying the main file. INI variable interpolation is disabled (`interpolation=None`), and invalid config files or `[gpg] verify` values fail closed (`ValueError`).
 
 ---
 
@@ -90,10 +90,11 @@ Files in `conf.d/` must have the `.conf` extension to be loaded. They are merged
 
 ## Runtime Paths
 
-These paths are derived from `PROGRAMDATA` (Windows) or XDG/home directory (fallback). They are not configurable in `wpt.conf`.
+Data paths are derived from `PROGRAMDATA`, while installed binaries live under `PROGRAMFILES`. They are not configurable in `wpt.conf`.
 
 | Variable | Default Windows Path |
 |----------|---------------------|
+| Binary install directory | `%PROGRAMFILES%\wpt\` |
 | Data directory | `%PROGRAMDATA%\wpt\` |
 | Temp directory | `%PROGRAMDATA%\wpt\temp\` |
 | Packages directory | `%PROGRAMDATA%\wpt\packages\` |

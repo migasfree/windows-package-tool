@@ -37,8 +37,8 @@ Rollback: h → n  (on script failure during install)
 
 | Value | Effect |
 |-------|--------|
-| `required` | Repository index download is rejected if signature is missing or invalid |
-| `optional` | Signature failure produces a warning but does not block the update |
+| `required` | Repository index download is rejected if GPG is missing, signature is missing, or signature is invalid |
+| `optional` | Invalid signatures are always rejected; missing signatures are rejected once trusted keys exist in `%PROGRAMDATA%\wpt\keys`; unsigned indexes are only accepted during bootstrap before keys are imported (or when GPG is unavailable) |
 | `disabled` | No GPG verification is attempted at all |
 
 **Config key:** `[gpg] verify` in `wpt.conf`
@@ -132,7 +132,9 @@ Dependency format: `<name>` or `<name> (<op> <version>)` (e.g., `mylib (>= 2.0)`
 
 | Path | Purpose |
 |------|---------|
-| `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` | All installed Windows software (read-only for `wpt list --all`) |
+| `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` | Installed 64-bit Windows software (read-only for `wpt list --all`) |
+| `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall` | Installed 32-bit Windows software (read-only for `wpt list --all`) |
+| `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall` | Installed per-user Windows software (read-only for `wpt list --all`) |
 | `HKLM\SOFTWARE\wpt\Packages\<name>` | WPT-managed packages (read/write) |
 
 ### WPT Registry Entry Fields
