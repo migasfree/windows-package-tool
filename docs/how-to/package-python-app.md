@@ -47,15 +47,10 @@ For example, using `cx_Freeze` in a standard `setup.py`:
 from cx_Freeze import setup, Executable
 
 setup(
-    name="my-app",
-    version="1.0.0",
-    options={
-        "build_exe": {
-            "packages": ["os", "sys", "requests", "cryptography"],
-            "excludes": ["tkinter", "unittest"]
-        }
-    },
-    executables=[Executable("my_app/__main__.py", target_name="my-app.exe", base="Console")]
+    name='my-app',
+    version='1.0.0',
+    options={'build_exe': {'packages': ['os', 'sys', 'requests', 'cryptography'], 'excludes': ['tkinter', 'unittest']}},
+    executables=[Executable('my_app/__main__.py', target_name='my-app.exe', base='Console')],
 )
 ```
 
@@ -99,32 +94,35 @@ To make the application executable from any Command Prompt or PowerShell termina
 import os
 import sys
 
+
 def main():
     install_dir = os.environ.get('WPT_INSTALL_DIR')
     if not install_dir:
-        print("Error: WPT_INSTALL_DIR is not set.", file=sys.stderr)
+        print('Error: WPT_INSTALL_DIR is not set.', file=sys.stderr)
         sys.exit(1)
 
-    exe_path = os.path.join(install_dir, "my-app.exe")
+    exe_path = os.path.join(install_dir, 'my-app.exe')
     if not os.path.isfile(exe_path):
-        print(f"Error: my-app.exe not found at {exe_path}", file=sys.stderr)
+        print(f'Error: my-app.exe not found at {exe_path}', file=sys.stderr)
         sys.exit(1)
 
     # Windows-specific Registry Integration
     if sys.platform == 'win32':
         import winreg
+
         try:
             # HKLM App Paths enables global execution without polluting %PATH%
-            app_paths_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\my-app.exe"
+            app_paths_key = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\my-app.exe'
             with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, app_paths_key) as key:
-                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, exe_path)
-                winreg.SetValueEx(key, "Path", 0, winreg.REG_SZ, install_dir)
-            print("Successfully registered my-app.exe in App Paths.")
+                winreg.SetValueEx(key, '', 0, winreg.REG_SZ, exe_path)
+                winreg.SetValueEx(key, 'Path', 0, winreg.REG_SZ, install_dir)
+            print('Successfully registered my-app.exe in App Paths.')
         except Exception as e:
-            print(f"Error writing Registry App Paths: {e}", file=sys.stderr)
+            print(f'Error writing Registry App Paths: {e}', file=sys.stderr)
             sys.exit(1)
-            
+
     sys.exit(0)
+
 
 if __name__ == '__main__':
     main()
@@ -137,22 +135,25 @@ Ensure your package purges registry handles cleanly when uninstalled.
 ```python
 import sys
 
+
 def main():
     if sys.platform == 'win32':
         import winreg
+
         try:
-            app_paths_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+            app_paths_key = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths'
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, app_paths_key, 0, winreg.KEY_ALL_ACCESS) as key:
                 try:
-                    winreg.DeleteKey(key, "my-app.exe")
-                    print("Successfully removed my-app.exe from App Paths.")
+                    winreg.DeleteKey(key, 'my-app.exe')
+                    print('Successfully removed my-app.exe from App Paths.')
                 except OSError:
-                    print("my-app.exe was not registered in App Paths (or already removed).")
+                    print('my-app.exe was not registered in App Paths (or already removed).')
         except Exception as e:
-            print(f"Error cleaning Registry App Paths: {e}", file=sys.stderr)
+            print(f'Error cleaning Registry App Paths: {e}', file=sys.stderr)
             sys.exit(1)
-            
+
     sys.exit(0)
+
 
 if __name__ == '__main__':
     main()
@@ -208,41 +209,39 @@ import os
 import sys
 import subprocess
 
+
 def main():
     install_dir = os.environ.get('WPT_INSTALL_DIR')
-    wheels_dir = os.path.join(install_dir, "wheels")
-    venv_dir = os.path.join(install_dir, "venv")
-    
+    wheels_dir = os.path.join(install_dir, 'wheels')
+    venv_dir = os.path.join(install_dir, 'venv')
+
     # 1. Create isolated Virtual Environment
-    print("[*] Creating isolated virtual environment...")
-    subprocess.run([sys.executable, "-m", "venv", venv_dir], check=True)
-    
+    print('[*] Creating isolated virtual environment...')
+    subprocess.run([sys.executable, '-m', 'venv', venv_dir], check=True)
+
     # Locate pip path inside the virtual environment
-    pip_exe = os.path.join(venv_dir, "Scripts", "pip.exe")
-    
+    pip_exe = os.path.join(venv_dir, 'Scripts', 'pip.exe')
+
     # 2. Install wheels offline
-    print("[*] Installing bundled wheels...")
-    subprocess.run([
-        pip_exe, "install", 
-        "--no-index", 
-        f"--find-links={wheels_dir}", 
-        "my_app"
-    ], check=True)
-    
+    print('[*] Installing bundled wheels...')
+    subprocess.run([pip_exe, 'install', '--no-index', f'--find-links={wheels_dir}', 'my_app'], check=True)
+
     # 3. Create a global command wrapper
     if sys.platform == 'win32':
         import winreg
-        app_exe = os.path.join(venv_dir, "Scripts", "my-app.exe")
-        app_paths_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\my-app.exe"
+
+        app_exe = os.path.join(venv_dir, 'Scripts', 'my-app.exe')
+        app_paths_key = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\my-app.exe'
         try:
             with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, app_paths_key) as key:
-                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, app_exe)
-                winreg.SetValueEx(key, "Path", 0, winreg.REG_SZ, os.path.dirname(app_exe))
-            print("[+] Registered command in App Paths successfully.")
+                winreg.SetValueEx(key, '', 0, winreg.REG_SZ, app_exe)
+                winreg.SetValueEx(key, 'Path', 0, winreg.REG_SZ, os.path.dirname(app_exe))
+            print('[+] Registered command in App Paths successfully.')
         except Exception as e:
-            print(f"[!] Warning: Failed to register App Paths: {e}", file=sys.stderr)
-            
+            print(f'[!] Warning: Failed to register App Paths: {e}', file=sys.stderr)
+
     sys.exit(0)
+
 
 if __name__ == '__main__':
     main()
