@@ -173,20 +173,21 @@ class TestGetRepositorySources:
         mock_response = MagicMock()
         mock_response.text = json.dumps({'pkg': {'1.0': {'metadata': {}}}})
         mocker.patch('wpt.package_manager.repository.requests.get', return_value=mock_response)
-        mocker.patch('builtins.open', mocker.mock_open())
-        mocker.patch('json.dump')
+        mock_write = mocker.patch('wpt.package_manager.repository.write_json_atomic')
 
         info = pms.update_local_repo_info(regenerate=True)
         assert info['pkg']['1.0']['metadata']['url'] == 'https://single-url.repo/pms'
+        mock_write.assert_called_once()
 
 
 class TestRepositoryWarnings:
     """Tests for repository security warnings (SEC-002)."""
 
+    @patch('wpt.package_manager.repository.write_json_atomic')
     @patch('wpt.package_manager.repository.requests.get')
     @patch('wpt.package_manager.repository.check_app_dirs')
     @patch('wpt.package_manager.repository.logger')
-    def test_insecure_repo_warning(self, mock_logger, mock_check_dirs, mock_get):
+    def test_insecure_repo_warning(self, mock_logger, mock_check_dirs, mock_get, mock_write):
         pms = PackageManager()
         # Disable GPG verification for this test
         pms.config = MagicMock()
@@ -205,10 +206,11 @@ class TestRepositoryWarnings:
         # Verify warning was called
         mock_logger.warning.assert_called_with('Using insecure repository: %s', 'http://insecure.repo/')
 
+    @patch('wpt.package_manager.repository.write_json_atomic')
     @patch('wpt.package_manager.repository.requests.get')
     @patch('wpt.package_manager.repository.check_app_dirs')
     @patch('wpt.package_manager.repository.logger')
-    def test_secure_repo_no_warning(self, mock_logger, mock_check_dirs, mock_get):
+    def test_secure_repo_no_warning(self, mock_logger, mock_check_dirs, mock_get, mock_write):
         pms = PackageManager()
         # Disable GPG verification for this test
         pms.config = MagicMock()
@@ -239,8 +241,7 @@ class TestSearchWarnings:
         # Force "regenerate" logic (bypass local file read)
         mocker.patch('wpt.package_manager.remove.os.path.isfile', return_value=False)
         # Prevent file writing
-        mocker.patch('builtins.open', mocker.mock_open())
-        mocker.patch('json.dump')
+        mocker.patch('wpt.package_manager.repository.write_json_atomic')
 
         pms.search_packages(query='test')
         captured = capsys.readouterr()
@@ -255,6 +256,7 @@ class TestStatusReference:
         mock_status = {'test-pkg': {'1.0': {'status': {'desired': 'i', 'current': 'i'}}}}
         pms._repository_info = {}
 
+        mocker.patch.object(pms, 'update_local_repo_info')
         # Mock _get_package_metadata to return local info
         mocker.patch.object(
             pms, '_get_package_metadata', return_value={'description': 'Local Description', 'metadata': {}}
@@ -270,6 +272,7 @@ class TestStatusReference:
         mock_status = {'test-pkg': {'1.0': {'status': {'desired': 'i', 'current': 'i'}}}}
         pms._repository_info = {}
 
+        mocker.patch.object(pms, 'update_local_repo_info')
         mocker.patch.object(pms, '_get_package_metadata', side_effect=FileNotFoundError)
 
         pms.show_status('test-pkg', mock_status['test-pkg'])
@@ -698,6 +701,47 @@ class TestManagedFiles:
 
         # 2. Verify metadata cleanup
         mock_delete_files.assert_called()
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            TimeoutError('Script execution timed out after 300s'),
+            ValueError('Script file too large'),
+            KeyError('maintainer'),
+        ],
+    )
+    def test_install_rollback_on_timeout_value_or_registry_error(self, pms, mocker, tmp_path, exc):
+        metadata = {'name': 'pkg', 'version': '1.0'}
+
+        mocker.patch('wpt.package_manager.install.create_package_info')
+        mock_status = mocker.patch('wpt.package_manager.install.update_package_status')
+        if isinstance(exc, KeyError):
+            mocker.patch('wpt.package_manager.install.run_script')
+            mocker.patch.object(pms, 'add_package_metadata_to_registry', side_effect=exc)
+        else:
+            mocker.patch('wpt.package_manager.install.run_script', side_effect=exc)
+            mocker.patch.object(pms, 'add_package_metadata_to_registry')
+
+        pkg_packages_path = tmp_path / 'packages'
+        pms_temp = tmp_path / 'temp'
+        (pms_temp / 'pkg' / 'pms').mkdir(parents=True)
+        (pms_temp / 'pkg' / 'data').mkdir(parents=True)
+        mocker.patch('wpt.package_manager.install.PMS_PACKAGES_PATH', str(pkg_packages_path))
+        mocker.patch('wpt.package_manager.install.PMS_TEMP_PATH', str(pms_temp))
+        mocker.patch('wpt.package_manager.install.shutil.copytree')
+        mock_rmtree = mocker.patch('wpt.package_manager.install.shutil.rmtree')
+        mock_delete_files = mocker.patch('wpt.package_manager.install.delete_files_with_pattern')
+        mock_remove_reg = mocker.patch.object(pms, 'remove_package_metadata_from_registry')
+        mocker.patch('wpt.package_manager.install.os.path.exists', return_value=True)
+        mocker.patch('wpt.package_manager.install.os.path.isdir', return_value=True)
+
+        with pytest.raises(RuntimeError, match='rolled back'):
+            pms.configure_package(metadata)
+
+        mock_remove_reg.assert_called_once_with('pkg')
+        mock_rmtree.assert_called_with(str(pkg_packages_path / 'pkg'), ignore_errors=True)
+        mock_delete_files.assert_called()
+        mock_status.assert_any_call('pkg', '1.0', desired='u', current='n')
 
 
 class TestShowInfo:

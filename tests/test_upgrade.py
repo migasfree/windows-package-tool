@@ -80,3 +80,29 @@ def test_upgrade_quiet_no_print(pms):
     result = pms.upgrade(installed_packages=[])
     assert result == {}
     pms.console.print.assert_not_called()
+
+
+def test_upgrade_rolls_back_to_old_version_on_install_failure(tmp_path):
+    old_archive = tmp_path / 'package-a_1.0.0_x64.tar.gz'
+    new_archive = tmp_path / 'package-a_2.0.0_x64.tar.gz'
+    old_archive.write_bytes(b'old')
+    new_archive.write_bytes(b'new')
+
+    pms = PackageManager()
+    pms._repository_info = {
+        'package-a': {
+            '1.0.0': {'metadata': {'name': 'package-a', 'version': '1.0.0'}},
+            '2.0.0': {'metadata': {'name': 'package-a', 'version': '2.0.0'}},
+        },
+    }
+    pms.remove_package = MagicMock()
+    pms.download_package = MagicMock(side_effect=[str(new_archive), str(old_archive)])
+    pms.install_package = MagicMock(side_effect=[RuntimeError('postinst failed'), None])
+
+    with pytest.raises(RuntimeError, match='postinst failed'):
+        pms.upgrade([{'name': 'package-a', 'version': '1.0.0'}])
+
+    pms.remove_package.assert_called_once_with('package-a', force=True)
+    assert pms.install_package.call_args_list[0].args == (str(new_archive),)
+    assert pms.install_package.call_args_list[1].args == (str(old_archive),)
+    assert not old_archive.exists()

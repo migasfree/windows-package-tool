@@ -44,7 +44,7 @@ from ..settings import (
     REPO_LOCAL_PATH,
     SOURCES_PATH,
 )
-from ..utils import check_app_dirs, extract_tar_gz, select_latest_version, verify_hash
+from ..utils import check_app_dirs, extract_tar_gz, select_latest_version, verify_hash, write_json_atomic
 
 
 class RepositoryMixin:
@@ -172,9 +172,8 @@ class RepositoryMixin:
         if not self.quiet:
             self.console.print(f'Writing package list in [bold]{REPO_LOCAL_PATH}[/bold]')
 
-        # Store the repository info in a local cache
-        with open(REPO_LOCAL_PATH, 'w') as f:
-            json.dump(self._repository_info, f, indent=2)
+        # Store the repository info in a local cache atomically
+        write_json_atomic(REPO_LOCAL_PATH, self._repository_info)
 
         if not self._repository_info and not self.quiet:
             self.console.print(

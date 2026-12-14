@@ -13,6 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import contextlib
 import ctypes
 import errno
 import glob
@@ -24,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional, Tuple
 
@@ -334,9 +336,28 @@ def load_status() -> Dict[str, Any]:
         return json.load(f)
 
 
+def write_json_atomic(path: str, data: Any) -> None:
+    """Atomically write JSON data to path via temp file in the same directory."""
+    target_dir = os.path.dirname(os.path.abspath(path))
+    if target_dir and not os.path.isdir(target_dir):
+        os.makedirs(target_dir, exist_ok=True)
+
+    fd, tmp_path = tempfile.mkstemp(prefix='.tmp-', suffix='.json', dir=target_dir or None)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            with contextlib.suppress(OSError):
+                os.remove(tmp_path)
+        raise
+
+
 def write_status(info: Dict[str, Any]) -> None:
-    with open(STATUS_PATH, 'w') as f:
-        json.dump(info, f, indent=2)
+    write_json_atomic(STATUS_PATH, info)
 
 
 def update_package_status(name: str, version: str, desired: str, current: str, date: Optional[str] = None) -> None:

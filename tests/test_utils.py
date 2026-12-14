@@ -690,3 +690,19 @@ class TestCreatePackageInfo:
         assert mock_copy.call_count >= 1
         # Should write file list
         mock_open.assert_called()
+
+
+class TestWriteJsonAtomic:
+    """Tests for atomic JSON persistence."""
+
+    def test_preserves_existing_file_when_dump_fails(self, tmp_path):
+        from wpt.utils import write_json_atomic
+
+        target = tmp_path / 'status.json'
+        target.write_text('{"ok": true}')
+
+        with pytest.raises(TypeError):
+            write_json_atomic(str(target), {'bad': {1, 2, 3}})  # set is not JSON serializable
+
+        assert target.read_text() == '{"ok": true}'
+        assert list(tmp_path.glob('.tmp-*.json')) == []

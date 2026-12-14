@@ -15,8 +15,10 @@
 
 """Install operations mixin for PackageManager."""
 
+import contextlib
 import os
 import shutil
+import tempfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -76,8 +78,15 @@ class InstallMixin:
             run_script(os.path.join(pms_path, 'preinst'), env=env)
             run_script(os.path.join(pms_path, 'install'), env=env)
             run_script(os.path.join(pms_path, 'postinst'), env=env)
-        except RuntimeError as e:
+            self.add_package_metadata_to_registry(metadata)
+        except Exception as e:
             logger.error('Installation failed. Rolling back changes for %s...', metadata['name'])
+
+            # Rollback: Remove registry metadata if already added
+            try:
+                self.remove_package_metadata_from_registry(metadata['name'])
+            except Exception as reg_err:
+                logger.debug('Failed to rollback registry metadata for %s: %s', metadata['name'], reg_err)
 
             # Rollback: Remove managed files
             if os.path.exists(install_dir):
@@ -92,8 +101,6 @@ class InstallMixin:
             update_package_status(metadata['name'], metadata['version'], desired='u', current='n')
 
             raise RuntimeError(f'Package configuration failed (rolled back): {e}') from e
-
-        self.add_package_metadata_to_registry(metadata)
 
         update_package_status(
             metadata['name'], metadata['version'], desired='i', current='i', date=datetime.now().isoformat()
@@ -283,18 +290,55 @@ class InstallMixin:
 
                 # Check if the latest version is newer than the installed version
                 if packaging.version.parse(latest_version) > packaging.version.parse(package['version']):
-                    # 1. Download and verify the package first to ensure network/SSL success
-                    # We download to system temp directory to prevent directory rename conflicts
-                    import tempfile
-
+                    # 1. Download and verify both the new package AND a recovery copy of the old one
+                    # if available in the repository, before touching the installed version.
                     package_metadata = self._get_package_metadata(package['name'], latest_version)
                     target = self.download_package(package_metadata, target_dir=tempfile.gettempdir())
 
-                    # 2. Once downloaded successfully, remove the old package version
-                    self.remove_package(package['name'], force=True)
+                    old_target = None
+                    if package['version'] in self._repository_info.get(package['name'], {}):
+                        try:
+                            old_metadata = self._get_package_metadata(package['name'], package['version'])
+                            old_target = self.download_package(old_metadata, target_dir=tempfile.gettempdir())
+                        except Exception as cache_err:
+                            logger.warning(
+                                'Could not cache rollback package %s_%s: %s',
+                                package['name'],
+                                package['version'],
+                                cache_err,
+                            )
 
-                    # 3. Install the new package using the downloaded target file
-                    self.install_package(target)
+                    # 2. Remove the old package version and install the new one, rolling back on failure
+                    self.remove_package(package['name'], force=True)
+                    try:
+                        self.install_package(target)
+                    except Exception as upgrade_err:
+                        logger.error(
+                            'Upgrade of %s to %s failed: %s',
+                            package['name'],
+                            latest_version,
+                            upgrade_err,
+                        )
+                        if old_target and os.path.isfile(old_target):
+                            logger.info(
+                                'Rolling back %s to previous version %s...',
+                                package['name'],
+                                package['version'],
+                            )
+                            try:
+                                self.install_package(old_target)
+                            except Exception as rollback_err:
+                                logger.error(
+                                    'Rollback of %s to %s failed: %s',
+                                    package['name'],
+                                    package['version'],
+                                    rollback_err,
+                                )
+                        raise
+                    finally:
+                        if old_target and os.path.exists(old_target):
+                            with contextlib.suppress(OSError):
+                                os.remove(old_target)
 
                     # Add to upgraded dictionary
                     upgraded[package['name']] = latest_version
