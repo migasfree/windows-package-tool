@@ -15,7 +15,6 @@
 
 """Install operations mixin for PackageManager."""
 
-import contextlib
 import os
 import shutil
 import tempfile
@@ -39,6 +38,8 @@ from ..utils import (
     run_script,
     select_latest_version,
     update_package_status,
+    validate_package_identity,
+    verify_hash,
 )
 
 
@@ -156,12 +157,10 @@ class InstallMixin:
         installed_packages = {item['name']: item['version'] for item in self.get_installed_packages()}
 
         package_metadata = self._get_package_metadata(package_name, package_version)
+        validate_package_identity(package_metadata['name'], package_metadata['version'])
         update_package_status(package_metadata['name'], package_metadata['version'], desired='i', current='n')
 
-        if os.path.isfile(package_name):
-            target = os.path.join(PMS_TEMP_PATH, os.path.basename(package_name))
-        else:
-            target = self.download_package(package_metadata)
+        target = package_name if os.path.isfile(package_name) else self.download_package(package_metadata)
 
         path = os.path.join(PMS_TEMP_PATH, package_metadata['name'])
 
@@ -185,9 +184,9 @@ class InstallMixin:
 
         self.configure_package(package_metadata)
 
-        # clean temporary files
+        # clean temporary files (do not delete user-supplied local archives)
         shutil.rmtree(path, ignore_errors=True)
-        if os.path.exists(target):
+        if not os.path.isfile(package_name) and os.path.exists(target):
             try:
                 os.remove(target)
             except Exception as e:
@@ -290,58 +289,65 @@ class InstallMixin:
 
                 # Check if the latest version is newer than the installed version
                 if packaging.version.parse(latest_version) > packaging.version.parse(package['version']):
-                    # 1. Download and verify both the new package AND a recovery copy of the old one
-                    # if available in the repository, before touching the installed version.
-                    package_metadata = self._get_package_metadata(package['name'], latest_version)
-                    target = self.download_package(package_metadata, target_dir=tempfile.gettempdir())
-
-                    old_target = None
-                    if package['version'] in self._repository_info.get(package['name'], {}):
-                        try:
-                            old_metadata = self._get_package_metadata(package['name'], package['version'])
-                            old_target = self.download_package(old_metadata, target_dir=tempfile.gettempdir())
-                        except Exception as cache_err:
-                            logger.warning(
-                                'Could not cache rollback package %s_%s: %s',
-                                package['name'],
-                                package['version'],
-                                cache_err,
-                            )
-
-                    # 2. Remove the old package version and install the new one, rolling back on failure
-                    self.remove_package(package['name'], force=True)
+                    # 1. Download and verify into a private WPT staging dir (avoid world-writable %TEMP% TOCTOU)
+                    check_app_dirs()
+                    staging_dir = tempfile.mkdtemp(prefix='upgrade-', dir=PMS_TEMP_PATH)
                     try:
-                        self.install_package(target)
-                    except Exception as upgrade_err:
-                        logger.error(
-                            'Upgrade of %s to %s failed: %s',
-                            package['name'],
-                            latest_version,
-                            upgrade_err,
-                        )
-                        if old_target and os.path.isfile(old_target):
-                            logger.info(
-                                'Rolling back %s to previous version %s...',
-                                package['name'],
-                                package['version'],
-                            )
+                        package_metadata = self._get_package_metadata(package['name'], latest_version)
+                        target = self.download_package(package_metadata, target_dir=staging_dir)
+                        expected_hash = self._repository_info[package['name']][latest_version].get('hash')
+
+                        old_target = None
+                        old_hash = None
+                        if package['version'] in self._repository_info.get(package['name'], {}):
                             try:
-                                self.install_package(old_target)
-                            except Exception as rollback_err:
-                                logger.error(
-                                    'Rollback of %s to %s failed: %s',
+                                old_metadata = self._get_package_metadata(package['name'], package['version'])
+                                old_target = self.download_package(old_metadata, target_dir=staging_dir)
+                                old_hash = self._repository_info[package['name']][package['version']].get('hash')
+                            except Exception as cache_err:
+                                logger.warning(
+                                    'Could not cache rollback package %s_%s: %s',
                                     package['name'],
                                     package['version'],
-                                    rollback_err,
+                                    cache_err,
                                 )
-                        raise
-                    finally:
-                        if old_target and os.path.exists(old_target):
-                            with contextlib.suppress(OSError):
-                                os.remove(old_target)
 
-                    # Add to upgraded dictionary
-                    upgraded[package['name']] = latest_version
+                        # 2. Remove the old package version and re-verify hash right before installing
+                        self.remove_package(package['name'], force=True)
+                        try:
+                            if expected_hash is not None:
+                                verify_hash(target, expected_hash)
+                            self.install_package(target)
+                        except Exception as upgrade_err:
+                            logger.error(
+                                'Upgrade of %s to %s failed: %s',
+                                package['name'],
+                                latest_version,
+                                upgrade_err,
+                            )
+                            if old_target and os.path.isfile(old_target):
+                                logger.info(
+                                    'Rolling back %s to previous version %s...',
+                                    package['name'],
+                                    package['version'],
+                                )
+                                try:
+                                    if old_hash is not None:
+                                        verify_hash(old_target, old_hash)
+                                    self.install_package(old_target)
+                                except Exception as rollback_err:
+                                    logger.error(
+                                        'Rollback of %s to %s failed: %s',
+                                        package['name'],
+                                        package['version'],
+                                        rollback_err,
+                                    )
+                            raise
+
+                        # Add to upgraded dictionary
+                        upgraded[package['name']] = latest_version
+                    finally:
+                        shutil.rmtree(staging_dir, ignore_errors=True)
 
         if not upgraded and not self.quiet:
             self.console.print('No packages to upgrade.')

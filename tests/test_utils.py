@@ -312,6 +312,71 @@ class TestExtractTarGz:
 
         assert (extract_dir / 'file.txt').exists()
 
+    def test_extract_fallback_blocks_sibling_prefix_and_links(self, tmp_path, mocker):
+        import io
+        import tarfile
+
+        from wpt.utils import extract_tar_gz
+
+        # Force fallback path (< 3.11.4)
+        mocker.patch('wpt.utils.sys.version_info', (3, 10, 0, 'final', 0))
+
+        dest_dir = tmp_path / 'pkg'
+        dest_dir.mkdir()
+
+        def make_tar(filename, add_fn):
+            tar_path = tmp_path / filename
+            with tarfile.open(tar_path, 'w:gz') as tar:
+                add_fn(tar)
+            return tar_path
+
+        # Sibling prefix traversal (../pkg-evil/pwned.txt)
+        sibling_tar = make_tar(
+            'sibling.tar.gz',
+            lambda tar: tar.addfile(
+                tarfile.TarInfo('../pkg-evil/pwned.txt'),
+                io.BytesIO(b'evil'),
+            ),
+        )
+        with pytest.raises(ValueError, match='Path traversal'):
+            extract_tar_gz(str(sibling_tar), str(dest_dir))
+
+        # Absolute path
+        abs_tar = make_tar(
+            'abs.tar.gz',
+            lambda tar: tar.addfile(
+                tarfile.TarInfo('/tmp/pwned.txt'),
+                io.BytesIO(b'evil'),
+            ),
+        )
+        with pytest.raises(ValueError, match='Absolute path'):
+            extract_tar_gz(str(abs_tar), str(dest_dir))
+
+        # Symlink escape
+        def add_symlink(tar):
+            info = tarfile.TarInfo('link')
+            info.type = tarfile.SYMTYPE
+            info.linkname = str(tmp_path)
+            tar.addfile(info)
+
+        sym_tar = make_tar('sym.tar.gz', add_symlink)
+        with pytest.raises(ValueError, match='Unsupported link'):
+            extract_tar_gz(str(sym_tar), str(dest_dir))
+
+
+class TestValidatePackageIdentity:
+    def test_rejects_traversal_names_and_versions(self):
+        from wpt.utils import validate_package_identity
+
+        validate_package_identity('valid_pkg-1', '1.2.3a1')
+
+        with pytest.raises(ValueError, match='Invalid package name'):
+            validate_package_identity('../evil', '1.0')
+        with pytest.raises(ValueError, match='Invalid package version'):
+            validate_package_identity('pkg', '1.0/../../evil')
+        with pytest.raises(ValueError, match='Invalid PEP 440'):
+            validate_package_identity('pkg', 'not-a-version!')
+
 
 class TestGetExecFile:
     """Tests for the get_exec_file function."""

@@ -22,7 +22,7 @@ def test_init_custom_verify_path():
 @patch('wpt.package_manager.repository.requests.get')
 def test_download_package_verify_true(mock_get):
     pms = PackageManager(verify=True)
-    pms._repository_info = {'pkg': {'1.0': {'filename': 'pkg.tar.gz'}}}
+    pms._repository_info = {'pkg': {'1.0': {'filename': 'pkg.tar.gz', 'hash': 'h'}}}
     metadata = {'name': 'pkg', 'version': '1.0', 'url': 'http://repo'}
 
     # Mock successful response
@@ -39,7 +39,7 @@ def test_download_package_verify_true(mock_get):
 @patch('wpt.package_manager.repository.requests.get')
 def test_download_package_verify_false(mock_get):
     pms = PackageManager(verify=False)
-    pms._repository_info = {'pkg': {'1.0': {'filename': 'pkg.tar.gz'}}}
+    pms._repository_info = {'pkg': {'1.0': {'filename': 'pkg.tar.gz', 'hash': 'h'}}}
     metadata = {'name': 'pkg', 'version': '1.0', 'url': 'http://repo'}
 
     # Mock successful response

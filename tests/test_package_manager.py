@@ -370,28 +370,35 @@ class TestDownloadPackage:
         mock_response.iter_content.return_value = [b'data']
         mocker.patch('wpt.package_manager.repository.requests.get', return_value=mock_response)
 
-        # Mock file writing
-        mock_open = mocker.patch('builtins.open', mocker.mock_open())
-
-        # Mock hash verification
+        # Mock hash verification against real staged file written in tmp_path
         mocker.patch('wpt.package_manager.repository.verify_hash')
 
-        target = pms.download_package(metadata)
+        target = pms.download_package(metadata, target_dir=str(tmp_path))
         # The file name is constructed from metadata, ignoring repo filename
-        assert 'test-pkg_1.0_x64.tar.gz' in str(target)
-        mock_open.assert_called()
+        assert target == str(tmp_path / 'test-pkg_1.0_x64.tar.gz')
+        assert (tmp_path / 'test-pkg_1.0_x64.tar.gz').read_bytes() == b'data'
 
-    def test_download_hash_mismatch(self, pms, mocker):
+    def test_download_hash_mismatch_leaves_no_target_file(self, pms, mocker, tmp_path):
         metadata = {'name': 'pkg', 'version': '1.0', 'url': 'http://r'}
         pms._repository_info = {'pkg': {'1.0': {'filename': 'f', 'hash': 'h'}}}
 
-        mocker.patch('wpt.package_manager.repository.requests.get', return_value=MagicMock())
-        mocker.patch('builtins.open', mocker.mock_open())
-
+        mock_response = MagicMock()
+        mock_response.headers.get.return_value = '4'
+        mock_response.iter_content.return_value = [b'bad!']
+        mocker.patch('wpt.package_manager.repository.requests.get', return_value=mock_response)
         mocker.patch('wpt.package_manager.repository.verify_hash', side_effect=ValueError('Bad hash'))
 
         with pytest.raises(ValueError, match='verification failed'):
-            pms.download_package(metadata)
+            pms.download_package(metadata, target_dir=str(tmp_path))
+
+        assert not (tmp_path / 'pkg_1.0_x64.tar.gz').exists()
+        assert list(tmp_path.glob('.dl-*')) == []
+
+    def test_download_rejects_traversal_metadata_before_network(self, pms, mocker, tmp_path):
+        mock_get = mocker.patch('wpt.package_manager.repository.requests.get')
+        with pytest.raises(ValueError, match='Invalid package name'):
+            pms.download_package({'name': '../../evil', 'version': '1.0', 'url': 'http://r'}, target_dir=str(tmp_path))
+        mock_get.assert_not_called()
 
 
 class TestBuild:

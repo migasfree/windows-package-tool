@@ -1,13 +1,15 @@
-import tempfile
 from unittest.mock import MagicMock
 
 import pytest
 
 from wpt.package_manager import PackageManager
+from wpt.settings import PMS_TEMP_PATH
 
 
 @pytest.fixture
-def pms():
+def pms(mocker, tmp_path):
+    mocker.patch('wpt.package_manager.install.PMS_TEMP_PATH', str(tmp_path))
+    mocker.patch('wpt.package_manager.install.check_app_dirs')
     pms = PackageManager()
     pms.install_package = MagicMock()
     pms.remove_package = MagicMock()
@@ -15,7 +17,7 @@ def pms():
     return pms
 
 
-def test_upgrade(pms):
+def test_upgrade(pms, tmp_path):
     installed_packages = [
         {
             'name': 'package-a',
@@ -33,9 +35,9 @@ def test_upgrade(pms):
     assert pms.remove_package.call_count == 2
     assert pms.install_package.call_count == 2
     pms.install_package.assert_any_call('dummy_package_file.tar.gz')
-    pms.download_package.assert_any_call(
-        pms._repository_info['package-a']['2.0.0']['metadata'], target_dir=tempfile.gettempdir()
-    )
+    _, kwargs = pms.download_package.call_args
+    assert kwargs['target_dir'].startswith(str(tmp_path))
+    assert kwargs['target_dir'] != PMS_TEMP_PATH
 
 
 def test_upgrade_no_upgrades_available(pms):
@@ -82,17 +84,24 @@ def test_upgrade_quiet_no_print(pms):
     pms.console.print.assert_not_called()
 
 
-def test_upgrade_rolls_back_to_old_version_on_install_failure(tmp_path):
+def test_upgrade_rolls_back_to_old_version_on_install_failure(tmp_path, mocker):
+    import hashlib
+
+    mocker.patch('wpt.package_manager.install.PMS_TEMP_PATH', str(tmp_path))
+    mocker.patch('wpt.package_manager.install.check_app_dirs')
+
     old_archive = tmp_path / 'package-a_1.0.0_x64.tar.gz'
     new_archive = tmp_path / 'package-a_2.0.0_x64.tar.gz'
     old_archive.write_bytes(b'old')
     new_archive.write_bytes(b'new')
+    old_hash = hashlib.sha256(b'old').hexdigest()
+    new_hash = hashlib.sha256(b'new').hexdigest()
 
     pms = PackageManager()
     pms._repository_info = {
         'package-a': {
-            '1.0.0': {'metadata': {'name': 'package-a', 'version': '1.0.0'}},
-            '2.0.0': {'metadata': {'name': 'package-a', 'version': '2.0.0'}},
+            '1.0.0': {'metadata': {'name': 'package-a', 'version': '1.0.0'}, 'hash': old_hash},
+            '2.0.0': {'metadata': {'name': 'package-a', 'version': '2.0.0'}, 'hash': new_hash},
         },
     }
     pms.remove_package = MagicMock()
@@ -105,4 +114,3 @@ def test_upgrade_rolls_back_to_old_version_on_install_failure(tmp_path):
     pms.remove_package.assert_called_once_with('package-a', force=True)
     assert pms.install_package.call_args_list[0].args == (str(new_archive),)
     assert pms.install_package.call_args_list[1].args == (str(old_archive),)
-    assert not old_archive.exists()

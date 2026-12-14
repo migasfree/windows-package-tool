@@ -72,17 +72,31 @@ def check_app_dirs() -> None:
                 sys.exit(errno.EPERM)
 
 
+def _validate_tar_members(tar: tarfile.TarFile, dest_dir: str) -> None:
+    """Validate tar members against path traversal, absolute paths, and links."""
+    resolved_dest = os.path.abspath(dest_dir)
+    for member in tar.getmembers():
+        if os.path.isabs(member.name) or os.path.splitdrive(member.name)[0]:
+            raise ValueError(f'Absolute path detected in tarball member: {member.name}')
+
+        if member.issym() or member.islnk():
+            raise ValueError(f'Unsupported link in tarball member: {member.name}')
+
+        if not (member.isreg() or member.isdir()):
+            raise ValueError(f'Unsupported special file in tarball member: {member.name}')
+
+        member_path = os.path.abspath(os.path.join(resolved_dest, member.name))
+        if os.path.commonpath([resolved_dest, member_path]) != resolved_dest:
+            raise ValueError(f'Path traversal detected in tarball member: {member.name}')
+
+
 def extract_tar_gz(file_path: str, name: str) -> None:
     with tarfile.open(file_path, 'r:gz') as tar:
         # filter argument added in Python 3.11.4 to address security concerns
         if sys.version_info >= (3, 11, 4):
             tar.extractall(path=name, filter='data')
         else:
-            resolved_path = os.path.abspath(name)
-            for member in tar.getmembers():
-                member_path = os.path.abspath(os.path.join(name, member.name))
-                if not member_path.startswith(resolved_path):
-                    raise ValueError(f'Path traversal detected in tarball member: {member.name}')
+            _validate_tar_members(tar, name)
             tar.extractall(path=name)
 
 
@@ -289,8 +303,23 @@ def create_package_info(directory: str, package_name: str) -> None:
                     f.write(f'{item}\n')
 
 
+PACKAGE_NAME_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
 DEPENDENCY_RE = re.compile(r'^([a-zA-Z0-9_-]+)\s*(?:\(\s*([<>]=?|=)\s*([^)]+?)\s*\))?$')
 VERSION_CONSTRAINT_RE = re.compile(r'^\(?\s*([<>]=?|=)\s*([^)\s]+)\s*\)?$')
+
+
+def validate_package_identity(name: str, version: str) -> None:
+    """Validate package name and PEP 440 version so they are safe as path components."""
+    if not isinstance(name, str) or not PACKAGE_NAME_RE.match(name):
+        raise ValueError(f'Invalid package name: {name!r}')
+
+    if not isinstance(version, str) or not version.strip() or any(sep in version for sep in ('/', '\\', '\0')):
+        raise ValueError(f'Invalid package version: {version!r}')
+
+    try:
+        packaging.version.parse(version)
+    except packaging.version.InvalidVersion:
+        raise ValueError(f'Invalid PEP 440 package version: {version!r}') from None
 
 
 def check_metadata_content(metadata: Dict[str, Any]) -> None:
@@ -298,6 +327,8 @@ def check_metadata_content(metadata: Dict[str, Any]) -> None:
     for key in required_keys:
         if key not in metadata:
             raise ValueError(f'{PKG_METADATA_FILE} file does not contain the required key: {key}')
+
+    validate_package_identity(metadata['name'], metadata['version'])
 
     if metadata['specification'] != '1.0.0':
         raise ValueError('specification key has an incorrect value. It must be "1.0.0"')

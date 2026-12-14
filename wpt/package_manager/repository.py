@@ -44,7 +44,14 @@ from ..settings import (
     REPO_LOCAL_PATH,
     SOURCES_PATH,
 )
-from ..utils import check_app_dirs, extract_tar_gz, select_latest_version, verify_hash, write_json_atomic
+from ..utils import (
+    check_app_dirs,
+    extract_tar_gz,
+    select_latest_version,
+    validate_package_identity,
+    verify_hash,
+    write_json_atomic,
+)
 
 
 class RepositoryMixin:
@@ -205,16 +212,20 @@ class RepositoryMixin:
 
     def _get_package_metadata(self, package_name: str, package_version: Optional[str] = None) -> Dict[str, Any]:
         if os.path.isfile(package_name):
-            target = os.path.join(PMS_TEMP_PATH, os.path.basename(package_name))
-            if os.path.abspath(package_name) != os.path.abspath(target):
+            check_app_dirs()
+            local_stage = tempfile.mkdtemp(prefix='local-', dir=PMS_TEMP_PATH)
+            try:
+                target = os.path.join(local_stage, os.path.basename(package_name))
                 shutil.copy(package_name, target)
+                extract_tar_gz(target, local_stage)
 
-            package_name = os.path.basename(package_name).split('_')[0]
-            path = os.path.join(PMS_TEMP_PATH, package_name)
-            extract_tar_gz(target, path)
+                with open(os.path.join(local_stage, 'pms', PKG_METADATA_FILE)) as f:
+                    metadata = json.load(f)
+            finally:
+                shutil.rmtree(local_stage, ignore_errors=True)
 
-            with open(os.path.join(path, 'pms', PKG_METADATA_FILE)) as f:
-                return json.load(f)
+            validate_package_identity(metadata['name'], metadata['version'])
+            return metadata
 
         if self._repository_info:
             if package_name not in self._repository_info:
@@ -223,19 +234,32 @@ class RepositoryMixin:
             if not package_version:
                 package_version = select_latest_version(self._repository_info[package_name].keys())
 
+            validate_package_identity(package_name, package_version)
             metadata = self._repository_info[package_name][package_version]['metadata']
             metadata['name'] = package_name
             metadata['version'] = package_version
 
             return metadata
 
+        validate_package_identity(package_name, package_version or '0')
         with open(os.path.join(PKG_INFO_PATH, f'{package_name}.{PKG_METADATA_FILE}')) as f:
             return json.load(f)
 
     def download_package(self, metadata: Dict[str, Any], target_dir: str = PMS_TEMP_PATH) -> str:
-        filename = self._repository_info[metadata['name']][metadata['version']]['filename']
+        validate_package_identity(metadata['name'], metadata['version'])
+        pkg_entry = self._repository_info[metadata['name']][metadata['version']]
+        filename = pkg_entry['filename']
+        expected_hash = pkg_entry['hash']
         url = f'{metadata["url"]}/{filename}'
         logger.info('Downloading package from %s', url)
+
+        if not os.path.isdir(target_dir):
+            os.makedirs(target_dir, exist_ok=True)
+
+        target = os.path.join(target_dir, f'{metadata["name"]}_{metadata["version"]}_{PKG_ARCH}{PKG_EXT}')
+
+        fd, tmp_target = tempfile.mkstemp(prefix='.dl-', suffix=PKG_EXT, dir=target_dir)
+        os.close(fd)
         try:
             with Progress(
                 SpinnerColumn(),
@@ -255,24 +279,28 @@ class RepositoryMixin:
                 if total_length:
                     progress.update(task, total=int(total_length))
 
-                target = os.path.join(target_dir, f'{metadata["name"]}_{metadata["version"]}_{PKG_ARCH}{PKG_EXT}')
-                with open(target, 'wb') as f:
+                with open(tmp_target, 'wb') as f:
                     for chunk in response.iter_content(chunk_size=8192):
                         if chunk:
                             f.write(chunk)
                             progress.update(task, advance=len(chunk))
+
+            logger.debug('Package downloaded to %s', tmp_target)
+            try:
+                verify_hash(tmp_target, expected_hash)
+            except ValueError as e:
+                raise ValueError(f'Package verification failed: {e}') from e
+
+            logger.debug('Package hash verified')
+            os.replace(tmp_target, target)
         except requests.ConnectionError as e:
+            if os.path.exists(tmp_target):
+                os.remove(tmp_target)
             raise RuntimeError(f'Connection error downloading package: {e}') from e
-
-        logger.debug('Package downloaded to %s', target)
-
-        expected_hash = self._repository_info[metadata['name']][metadata['version']]['hash']
-        try:
-            verify_hash(target, expected_hash)
-        except ValueError as e:
-            raise ValueError(f'Package verification failed: {e}') from e
-
-        logger.debug('Package hash verified')
+        except Exception:
+            if os.path.exists(tmp_target):
+                os.remove(tmp_target)
+            raise
 
         return target
 
