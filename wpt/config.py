@@ -161,16 +161,20 @@ class Config:
         """Load a single configuration file and track option origins."""
         temp_parser = configparser.ConfigParser()
         try:
-            temp_parser.read(file_path, encoding='utf-8')
-            self._loaded_files.append(file_path)
-            for section in temp_parser.sections():
-                if not self._parser.has_section(section):
-                    self._parser.add_section(section)
-                for option, value in temp_parser.items(section):
-                    self._parser.set(section, option, value)
-                    self._origins[(section, option.lower())] = file_path
-        except Exception:
-            pass
+            read_files = temp_parser.read(file_path, encoding='utf-8')
+        except (configparser.Error, UnicodeDecodeError, OSError) as e:
+            raise ValueError(f'Failed to parse configuration file {file_path}: {e}') from e
+
+        if not read_files:
+            raise ValueError(f'Failed to read configuration file {file_path}')
+
+        self._loaded_files.append(file_path)
+        for section in temp_parser.sections():
+            if not self._parser.has_section(section):
+                self._parser.add_section(section)
+            for option, value in temp_parser.items(section):
+                self._parser.set(section, option, value)
+                self._origins[(section, option.lower())] = file_path
 
     def _load_config(self):
         """Load configuration from files."""
@@ -295,10 +299,13 @@ class Config:
 
         Returns:
             str: 'required', 'optional', or 'disabled'
+
+        Raises:
+            ValueError: If gpg.verify is set to an unknown value.
         """
-        value = self.get('gpg', 'verify', 'optional')
+        value = str(self.get('gpg', 'verify', 'optional')).strip().lower()
         if value not in ('required', 'optional', 'disabled'):
-            return 'optional'
+            raise ValueError(f"Invalid gpg.verify value: '{value}'. Expected 'required', 'optional', or 'disabled'.")
         return value
 
     def as_dict(self):

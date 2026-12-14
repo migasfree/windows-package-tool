@@ -68,6 +68,27 @@ class TestConfigOrigins:
         assert config.origins[('ssl', 'verify')] == override_file
         assert config.loaded_files == [main_config, override_file]
 
+    def test_malformed_config_raises_value_error(self, temp_config_dir):
+        main_config = os.path.join(temp_config_dir, 'wpt.conf')
+        conf_d = os.path.join(temp_config_dir, 'conf.d')
+
+        with open(main_config, 'w', encoding='utf-8') as f:
+            f.write('not_an_ini_section_header = value\n')
+
+        with pytest.raises(ValueError, match='Failed to parse configuration file'):
+            Config(main_config, conf_d)
+
+    def test_invalid_gpg_verify_raises_value_error(self, temp_config_dir):
+        main_config = os.path.join(temp_config_dir, 'wpt.conf')
+        conf_d = os.path.join(temp_config_dir, 'conf.d')
+
+        with open(main_config, 'w', encoding='utf-8') as f:
+            f.write('[gpg]\nverify = requierd\n')
+
+        config = Config(main_config, conf_d)
+        with pytest.raises(ValueError, match=r'Invalid gpg\.verify value'):
+            _ = config.gpg_verify
+
 
 class TestConfigSslVerify:
     @pytest.fixture

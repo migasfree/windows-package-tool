@@ -82,12 +82,12 @@ timeout = 600
 | `verify` | string | `optional` | Signature verification mode: `required`, `optional`, `disabled` |
 
 > [!IMPORTANT]
-> GPG signature verification requires the **GnuPG (gpg)** binary to be installed on the system and available in the PATH.
+> GPG signature verification requires the **GnuPG (gpg)** binary to be installed on the system and available in `PATH`. Imported repository keys are stored in an isolated keyring under `%PROGRAMDATA%\wpt\keys`.
 
 **Values:**
 
-- `required` - Fail if signature is missing or invalid
-- `optional` - Warn but continue if signature fails
+- `required` - Fail if GPG is unavailable, signature is missing, or signature is invalid
+- `optional` - Verify signatures whenever GPG is available or keys are present; always reject invalid signatures, and reject unsigned repositories once trusted keys have been imported
 - `disabled` - Skip signature verification entirely
 
 **Example:**

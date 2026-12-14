@@ -32,7 +32,7 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 
-from ..gpg import verify_signature
+from ..gpg import has_trusted_keys, is_gpg_available, verify_signature
 from ..logging import logger
 from ..settings import (
     PKG_ARCH,
@@ -109,56 +109,60 @@ class RepositoryMixin:
                 # GPG signature verification
                 gpg_mode = self.config.gpg_verify if self.config else 'optional'
                 if gpg_mode != 'disabled':
-                    sig_url = f'{url}/packages.json.sig'
-                    try:
-                        sig_response = requests.get(sig_url, verify=self.verify)
-                        if sig_response.status_code == 200:
-                            # Save temporarily for verification
-                            json_path = None
-                            sig_path = None
-                            try:
-                                with tempfile.NamedTemporaryFile(mode='wb', suffix='.json', delete=False) as f:
-                                    f.write(response.content)
-                                    json_path = f.name
-                                with tempfile.NamedTemporaryFile(mode='wb', suffix='.sig', delete=False) as f:
-                                    f.write(sig_response.content)
-                                    sig_path = f.name
+                    trusted_keys_present = has_trusted_keys()
+                    gpg_available = is_gpg_available()
+                    must_verify = gpg_mode == 'required' or trusted_keys_present
 
-                                if verify_signature(json_path, sig_path):
-                                    logger.info('GPG signature verified for %s', url)
-                                else:
-                                    msg = f'GPG signature verification failed for {url}'
-                                    if gpg_mode == 'required':
-                                        logger.error(msg)
-                                        if not self.quiet:
-                                            self.console.print(f'[error]{msg}[/error]')
-                                        continue
-                                    else:
-                                        logger.warning(msg)
-                                        if not self.quiet:
-                                            self.console.print(f'[warning]{msg}[/warning]')
-                            finally:
-                                # Cleanup temp files
-                                if json_path and os.path.exists(json_path):
-                                    os.unlink(json_path)
-                                if sig_path and os.path.exists(sig_path):
-                                    os.unlink(sig_path)
-                        else:
-                            msg = f'No GPG signature available for {url}'
-                            if gpg_mode == 'required':
+                    if gpg_mode == 'optional' and not trusted_keys_present and not gpg_available:
+                        logger.warning(
+                            'GPG not available and no trusted repository keys imported; skipping signature check for %s',
+                            url,
+                        )
+                    else:
+                        sig_url = f'{url}/packages.json.sig'
+                        try:
+                            sig_response = requests.get(sig_url, verify=self.verify)
+                        except requests.RequestException as e:
+                            msg = f'Failed to fetch GPG signature from {url}: {e}'
+                            if must_verify:
                                 logger.error(msg)
                                 if not self.quiet:
                                     self.console.print(f'[error]{msg}[/error]')
                                 continue
-                            else:
-                                logger.debug(msg)
-                    except requests.RequestException as e:
-                        msg = f'Failed to fetch GPG signature from {url}: {e}'
-                        if gpg_mode == 'required':
-                            logger.error(msg)
-                            continue
-                        else:
                             logger.debug(msg)
+                        else:
+                            if sig_response.status_code == 200:
+                                json_path = None
+                                sig_path = None
+                                try:
+                                    with tempfile.NamedTemporaryFile(mode='wb', suffix='.json', delete=False) as f:
+                                        f.write(response.content)
+                                        json_path = f.name
+                                    with tempfile.NamedTemporaryFile(mode='wb', suffix='.sig', delete=False) as f:
+                                        f.write(sig_response.content)
+                                        sig_path = f.name
+
+                                    if verify_signature(json_path, sig_path):
+                                        logger.info('GPG signature verified for %s', url)
+                                    else:
+                                        msg = f'GPG signature verification failed for {url}'
+                                        logger.error(msg)
+                                        if not self.quiet:
+                                            self.console.print(f'[error]{msg}[/error]')
+                                        continue
+                                finally:
+                                    if json_path and os.path.exists(json_path):
+                                        os.unlink(json_path)
+                                    if sig_path and os.path.exists(sig_path):
+                                        os.unlink(sig_path)
+                            else:
+                                msg = f'No GPG signature available for {url}'
+                                if must_verify:
+                                    logger.error(msg)
+                                    if not self.quiet:
+                                        self.console.print(f'[error]{msg}[/error]')
+                                    continue
+                                logger.warning(msg)
 
                 # Add the URL to the package metadata
                 for _package_name, package_info in repo_info.items():
